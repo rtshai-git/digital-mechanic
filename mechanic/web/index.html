@@ -95,6 +95,12 @@ main { flex: 1; padding: 12px 12px 110px; }
 .sess.on .dot { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); box-shadow: 0 0 10px rgba(0,229,255,.4); }
 .sess small { color: var(--muted); font-size: 13px; }
 .up { color: var(--high); font-weight: 600; }
+/* B2: anomaly_score over the last checks */
+.trend svg { display: block; width: 100%; height: auto; }
+.trend .tline { margin-top: 6px; font-size: 15px; }
+.trend .tline b { font-weight: 600; }
+.trend .note { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.trend .tline.bad b { color: var(--high); } .trend .tline.ok b { color: var(--ok); }
 .cta {
   position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 12px calc(env(safe-area-inset-bottom) + 12px);
   background: linear-gradient(transparent, var(--bg) 35%); display: flex; justify-content: center;
@@ -387,6 +393,7 @@ async function screenVehicle(id) {
     `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</div>`).join("")
     : `<div class="kv">Заявок по этой машине нет</div>`;
   $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: "#/" }) + `<main>
+    ${trendChart(v.sessions)}
     <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
     <div class="section"><h3>Заявки</h3>${tickets}</div>
     <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div></main>
@@ -404,6 +411,62 @@ async function screenVehicle(id) {
       send({ action: "diagnose" }, null);
     } catch (err) { e.target.disabled = false; alert(err.message); }
   });
+}
+
+// ---- B2: anomaly_score over the last 3-5 checks, with the trend in words -----------------------
+// One series, so no legend: the section title names it. Points are coloured by the check's status
+// and carry its word in the tooltip; the trend line says the same in words (colour is not alone).
+const STRONG = 0.70;   // rules.SCORE_HIGH: "звук сильно отличается от нормы"
+function trendWords(pts) {
+  const ok = pts.filter(p => p.score != null);
+  if (ok.length < 2) return { text: "Мало проверок, чтобы судить о тренде.", cls: "" };
+  const a = ok[ok.length - 2], b = ok[ok.length - 1], d = b.score - a.score;
+  const days = Math.max(1, Math.round((new Date(b.at) - new Date(a.at)) / 864e5));
+  const span = `${num(a.score)} → ${num(b.score)} за ${days} дн.`;
+  const run3 = ok.length >= 3 && ok.slice(-3).every((p, i, r) => i === 0 || p.score > r[i - 1].score);
+  if (b.status === "normal" && a.status === "anomaly") return { text: `После отклонения снова норма (${span}).`, cls: "ok" };
+  if (d >= 0.10 && b.status === "anomaly")
+    return { text: `Отклонение растёт: ${span}` + (a.code && a.code === b.code ? ` — тот же узел (${(b.title || b.code).toLowerCase()}).` : ""),
+             cls: "bad", note: b.score >= STRONG ? "Выше пунктира — звук сильно отличается от нормы." : "" };
+  if (run3) return { text: `Оценка растёт три проверки подряд (${ok.slice(-3).map(p => num(p.score)).join(" → ")}).`, cls: "bad",
+                     note: b.status === "normal" ? "Пока норма — повторить проверку раньше срока." : "" };
+  if (d <= -0.10) return { text: `Оценка снижается: ${span}`, cls: "ok" };
+  return { text: `Без заметных изменений: ${span}`, cls: "" };
+}
+function trendChart(sessions) {
+  const pts = sessions.slice(0, 5).reverse().map(s => ({ score: s.anomaly_score, status: s.status, at: s.checked_at,
+    code: s.anomaly_type, title: s.anomaly_title, id: s.session_id }));
+  if (pts.length < 2) return "";
+  const W = 340, H = 150, L = 30, R = 12, T = 14, B = 28;
+  const x = i => L + (pts.length === 1 ? 0 : i * (W - L - R) / (pts.length - 1)), y = v => T + (1 - v) * (H - T - B);
+  const col = { normal: "var(--ok)", anomaly: "var(--high)", check_failed: "var(--warn)" };
+  const ok = pts.map((p, i) => [p, i]).filter(([p]) => p.score != null);
+  const path = ok.map(([p, i], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join(" ");
+  const grid = [0, 0.5, 1].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/>
+      <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${["0", "0,5", "1"][v * 2]}</text>`).join("");
+  const strong = `<line x1="${L}" x2="${W - R}" y1="${y(STRONG)}" y2="${y(STRONG)}" stroke="var(--high)" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>
+      <text x="${L - 6}" y="${y(STRONG) + 4}" text-anchor="end" font-size="11" fill="var(--high)">0,7</text>`;
+  const last = ok[ok.length - 1];
+  const marks = pts.map((p, i) => {
+    const word = (STATUS[p.status] || ["", p.status])[1] + (p.status === "anomaly" && p.title ? ": " + p.title.toLowerCase() : "");
+    const tip = `<title>${esc(dt(p.at))} · ${esc(word)}${p.score != null ? " · оценка " + num(p.score) : ""}</title>`;
+    const xl = `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc((p.at || "").slice(8, 10) + "." + (p.at || "").slice(5, 7))}</text>`;
+    if (p.score == null)   // a failed recording has no score: a marker on the axis, not a zero
+      return `<g>${tip}<text x="${x(i)}" y="${y(0) - 4}" text-anchor="middle" font-size="13" fill="var(--warn)">⚠</text></g>${xl}`;
+    return `<g>${tip}<circle cx="${x(i)}" cy="${y(p.score)}" r="12" fill="transparent"/>
+      <circle cx="${x(i)}" cy="${y(p.score)}" r="5" fill="${col[p.status] || "var(--muted)"}" stroke="var(--card)" stroke-width="2"/></g>${xl}`;
+  }).join("");
+  // the latest value only, left of its point, so it never sits on the line or the edge
+  const down = ok.length > 1 && ok[ok.length - 2][0].score > last?.[0].score;   // line comes from above: label below
+  const lab = last ? `<text x="${x(last[1]) - 10}" y="${down ? Math.min(y(last[0].score) + 18, y(0) - 6) : y(last[0].score) - 9}" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">${num(last[0].score)}</text>` : "";
+  const t = trendWords(pts);
+  if (pts[pts.length - 1].score == null)
+    t.note = "Последняя запись не удалась — тренд по предыдущим проверкам; повторите запись.";
+  return `<div class="section trend"><h3>Отличие звука от нормы по проверкам</h3>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Оценка отклонения по проверкам: ${esc(pts.map(p => num(p.score)).join(", "))}. ${esc(t.text)}">
+      ${grid}${strong}<path d="${path}" fill="none" stroke="var(--muted)" stroke-width="2"/>${marks}${lab}</svg>
+    <div class="tline ${t.cls}"><b>${esc(t.text)}</b></div>${t.note ? `<div class="note">${esc(t.note)}</div>` : ""}
+    <div class="note"><span style="color:var(--ok)">●</span> норма · <span style="color:var(--high)">●</span> отклонение · <span style="color:var(--warn)">⚠</span> сбой записи (оценки нет) · пунктир — сильное отличие</div></div>`;
 }
 
 // ---- screens 3-5: result card, chat, ticket ------------------------------------------------
