@@ -71,8 +71,13 @@ def citations(text: str) -> list[tuple[str | None, int]]:
     return out
 
 
+_FROM_TO = re.compile(r"\bот\s+(\d[\d,.]*)\s+до\s+(\d[\d,.]*)", re.IGNORECASE)
+
+
 def norm(s: str) -> str:
-    return re.sub(r"\s*(?:–|—|…|\.\.\.|-)\s*", "-", s.replace(" ", " "))
+    """Ranges compared in one spelling: «0,25–0,30», «0,25 - 0,30» and «от 0,25 до 0,30» → «0,25-0,30»."""
+    s = _FROM_TO.sub(r"\1-\2", s.replace(" ", " "))
+    return re.sub(r"\s*(?:–|—|…|\.\.\.|-)\s*", "-", s)
 
 
 def search_mode(qs, searcher, fleet):

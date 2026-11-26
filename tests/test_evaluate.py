@@ -58,3 +58,10 @@ def test_question_set_is_well_formed():
         assert q["ref"] or q.get("refuse"), q["id"]
         for doc, page in q["ref"]:
             assert 1 <= page <= MANUALS[doc].pages, q["id"]
+
+
+def test_norm_reads_from_to_as_a_range():
+    norm = ev.norm
+    assert norm("7-12") in norm("прогиб от 7 до 12 мм")
+    assert norm("0,25-0,30") in norm("зазор 0,25 – 0,30 мм")
+    assert norm("50") in norm("от 50 до 62 Н·м")
