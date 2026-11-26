@@ -80,8 +80,23 @@ def test_edits_are_checked_again(fleet):
     with pytest.raises(TicketError, match="не может быть пустым"):
         apply_edits(t, {"conclusion": ""})
     with pytest.raises(TicketError, match="не редактируются"):
-        apply_edits(t, {"urgency": "low"})
+        apply_edits(t, {"anomaly_type": "F02"})
     assert t["spare_parts"] == ["Прокладка крышки головки"]                    # original untouched
+
+
+def test_mechanic_chooses_the_final_priority(fleet):
+    from mechanic.tickets import toir_body
+    t = draft(fleet)
+    assert (t["urgency"], t["proposed_urgency"]) == ("high", "high") and t["proposed_why"]
+    low = apply_edits(t, {"urgency": "low"})
+    assert low["urgency"] == "low" and low["proposed_urgency"] == "high"
+    assert low["conclusion"].endswith("Приоритет: предложен высокий, механик выбрал низкий.")
+    back = apply_edits(low, {"urgency": "high"})                               # back to the proposal
+    assert "механик выбрал" not in back["conclusion"]
+    with pytest.raises(TicketError, match="low, medium или high"):
+        apply_edits(t, {"urgency": "срочно"})
+    assert set(toir_body(low)) == {"vehicle_id", "session_id", "anomaly_type", "conclusion", "urgency",
+                                   "operations", "spare_parts", "references"}
 
 
 def test_validate_follows_toir_contract():

@@ -15,7 +15,12 @@ from .rules import Verdict
 from .store import Store
 from .toir import ToirError, create_ticket
 
-EDITABLE = ("conclusion", "operations", "spare_parts")
+EDITABLE = ("conclusion", "operations", "spare_parts", "urgency")
+LEVELS = ("low", "medium", "high")
+WORD = {"high": "высокий", "medium": "средний", "low": "низкий"}
+# TOiR gets exactly its contract; the proposal and its grounds stay in our history (organisers 26.11, п. 6)
+TOIR_KEYS = ("vehicle_id", "session_id", "anomaly_type", "conclusion", "urgency", "operations", "spare_parts",
+             "references")
 _CODE = re.compile(r"^F(0[1-9]|1[0-4])$")
 
 
@@ -81,7 +86,9 @@ def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str
     conclusion = conclusion.strip()
     ticket = {"vehicle_id": vehicle_id, "session_id": session_id, "anomaly_type": verdict.anomaly_type,
               "conclusion": conclusion, "urgency": verdict.priority, "operations": ops,
-              "spare_parts": parts, "references": refs}
+              "spare_parts": parts, "references": refs,
+              # the agent proposes (rules), the mechanic decides on the card (organisers 26.11, п. 6)
+              "proposed_urgency": verdict.priority, "proposed_why": verdict.why}
     validate(ticket)
     return ticket
 
@@ -108,10 +115,29 @@ def apply_edits(ticket: dict, edits: dict | None) -> dict:
         out["operations"] = ops
     if "spare_parts" in edits:
         out["spare_parts"] = _strings(edits["spare_parts"], "spare_parts", errors)
+    if "urgency" in edits:
+        if edits["urgency"] not in LEVELS:
+            errors.append("приоритет — low, medium или high")
+        else:
+            out["urgency"] = edits["urgency"]
     if errors:
         raise TicketError("; ".join(errors))
+    out["conclusion"] = with_choice(out)
     validate(out)
     return out
+
+
+_CHOICE = re.compile(r"\s*Приоритет: предложен \w+, механик выбрал \w+\.$")
+
+
+def with_choice(t: dict) -> str:
+    """The conclusion with one closing line when the mechanic changed the proposed priority, so the
+    ticket in TOiR shows both (its contract has one urgency field)."""
+    c = _CHOICE.sub("", t["conclusion"]).rstrip()
+    p = t.get("proposed_urgency")
+    if p and t["urgency"] != p:
+        c += f" Приоритет: предложен {WORD[p]}, механик выбрал {WORD[t['urgency']]}."
+    return c
 
 
 def validate(ticket: dict) -> None:
@@ -139,7 +165,7 @@ def validate(ticket: dict) -> None:
 
 
 def toir_body(ticket: dict) -> dict:
-    body = dict(ticket)
+    body = {k: ticket[k] for k in TOIR_KEYS}
     body["references"] = [{"manual": r["manual"], "pdf_page": r["pdf_page"]} for r in ticket["references"]]
     return body
 

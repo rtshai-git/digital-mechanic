@@ -155,5 +155,6 @@ class Store:
             r.pop("id")
             if full:
                 r.update({k: body[k] for k in ("conclusion", "operations", "spare_parts", "references")})
+                r.update({k: body.get(k) for k in ("proposed_urgency", "proposed_why")})
             out.append(r)
         return out

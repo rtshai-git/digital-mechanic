@@ -135,7 +135,7 @@ main { flex: 1; padding: 12px 12px 110px; }
 .verdict.check_failed, .verdict.unusable { border-left-color: var(--warn-c); background: linear-gradient(90deg, rgba(245,158,11,.09), var(--card) 60%); }
 .verdict .head { font-weight: 700; font-size: 19px; letter-spacing: -.01em; }
 .verdict.anomaly .head { color: var(--high); } .verdict.normal .head { color: var(--ok); }
-.verdict.check_failed .head, .verdict.unusable .head { color: var(--warn); }
+.verdict.check_failed .head, .verdict.unusable .head, .verdict.mismatch .head { color: var(--warn); }
 .verdict .sub { font-weight: 600; margin-top: 2px; }
 .verdict .num { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .verdict hr { border: 0; border-top: 1px solid var(--line); margin: 9px 0; }
@@ -155,6 +155,10 @@ main { flex: 1; padding: 12px 12px 110px; }
   border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0 0; }
 .verdict .referral .btn { min-height: 44px; }
 .ticket .noise { color: var(--warn); font-size: 14px; margin-top: 6px; }
+.ticket .pick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.ticket .pick .prio { min-height: 44px; padding: 0 14px; cursor: pointer; opacity: .55; font: inherit; font-size: 13px; }
+.ticket .pick .prio.on { opacity: 1; box-shadow: 0 0 0 2px currentColor inset; }
+.ticket .chosen { color: var(--warn); font-weight: 600; }
 .verdict .toggle { display: block; background: none; border: 0; padding: 4px 0 0; min-height: 44px; font-size: 14px; color: var(--accent); cursor: pointer; }
 
 /* chat */
@@ -256,6 +260,8 @@ const S = { vehicles: [], q: "", engine: "", stand: null, vehicle: null, session
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)} ${iso.slice(11,16)}` : "";
 const d = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)}` : "";
+// some vehicles in the data have no model: the make, the type or nothing, never "null"
+const vname = v => v.model || v.make || v.vehicle_type || "Машина";
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 const num = x => x == null ? "—" : x.toFixed(2).replace(".", ",");
 const STATUS = { anomaly: ["▲", "отклонение"], check_failed: ["⚠", "сбой записи"], normal: ["✓", "норма"] };
@@ -375,7 +381,7 @@ async function screenList() {
       const [ic, word] = STATUS[v.last_status] || ["·", v.last_status || "нет проверок"];
       const what = v.last_status === "anomaly" && (v.last_anomaly_title || v.last_anomaly_type)
         ? ": " + esc((v.last_anomaly_title || v.last_anomaly_type).toLowerCase()) : "";
-      return `<div class="row" data-v="${esc(v.vehicle_id)}"><div class="main"><b>${esc(v.model)} · ${esc(v.vehicle_id)}</b>
+      return `<div class="row" data-v="${esc(v.vehicle_id)}"><div class="main"><b>${esc(vname(v))} · ${esc(v.vehicle_id)}</b>
         <small>${esc(v.engine_model)} · ${d(v.last_checked_at)} · ${word}${what}</small></div>
         <div class="icon ${esc(v.last_status)}" aria-label="${word}">${ic}</div></div>`;
     }).join("") : `<div class="empty">Ничего не нашлось</div>`;
@@ -439,7 +445,7 @@ async function screenVehicle(id) {
   const tickets = v.tickets.length ? v.tickets.map(t =>
     `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</div>`).join("")
     : `<div class="kv">Заявок по этой машине нет</div>`;
-  $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: S.backTo || "#/" }) + `<main>
+  $app.innerHTML = bar(`${vname(v)} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: S.backTo || "#/" }) + `<main>
     ${trendChart(v.sessions)}
     <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
     <div class="section"><h3>Заявки</h3>${tickets}</div>
@@ -541,6 +547,11 @@ function verdictCard(v, open) {
     const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
     nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)} · заявка — от ${num(TICKET_FROM)}</span></div>
             <div>Отличие от нормы: ${diff} <span class="num">${num(v.anomaly_score)}</span></div>`;
+  } else if (branch === "mismatch") {
+    // the type does not fit this engine: a model error, not a diagnosis (organisers 26.11, п. 7)
+    head = "⚠ Ошибка модели: тип не подходит двигателю";
+    sub = `Модель указала «${esc(title.toLowerCase())}» — у ${esc(v.engine_model)} такого узла нет`;
+    nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span> · уверенность модели <span class="num">${num(v.confidence)}</span></div>`;
   } else if (branch === "normal") {
     head = "✓ Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
   } else {
@@ -550,13 +561,13 @@ function verdictCard(v, open) {
   const prio = v.priority ? `<div class="pline"><span class="prio ${esc(v.priority)}">${PRIO_LONG[v.priority]}</span>
     ${reason ? `<span class="reason">${esc(reason)}</span>` : ""}</div>` : "";
   // without a diagnosis the reason of the rejection is the point, so it stays on top
-  const whyTop = branch === "check_failed" || branch === "unusable";
+  const whyTop = branch === "check_failed" || branch === "unusable" || branch === "mismatch";
   return `<div class="verdict ${esc(branch)} ${open ? "open" : ""}" id="verdict">
     <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
     ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
     ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
     ${(v.history || []).length ? `<div class="hist"><b>История машины.</b> ${v.history.map(esc).join(" ")}</div>` : ""}
-    ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>Скопировать рекомендацию на дефектовку</button>
+    ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>${branch === "mismatch" ? "Скопировать рекомендацию" : "Скопировать рекомендацию на дефектовку"}</button>
       <pre data-ref>${esc(v.referral)}</pre></div>` : ""}
     ${v.foreign_text_removed ? `<div class="foreign">В ответе ML-сервиса посторонний текст, проигнорирован.</div>` : ""}
     <button class="toggle" data-toggle aria-expanded="${open}">${open ? "скрыть подробности" : "подробнее"}</button>
@@ -618,7 +629,7 @@ async function screenChat(id) {
   document.body.className = "screen-chat";
   const v = c.vehicle, prio = c.verdict?.priority;
   const when = (v.sessions || []).find(s => s.session_id === c.session_id)?.checked_at;
-  $app.innerHTML = bar(`${v.model} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${when ? dt(when) : c.session_id}`, {
+  $app.innerHTML = bar(`${vname(v)} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${when ? dt(when) : c.session_id}`, {
       back: "#/v/" + encodeURIComponent(v.vehicle_id),
       right: prio ? `<span class="prio ${esc(prio)}">${PRIO[prio]}</span>` : "" }) +
     `<main><div id="vslot"></div><div class="msgs" id="msgs"></div></main>
@@ -679,6 +690,7 @@ function drawQuick() {
   if (v?.branch === "anomaly" && !v.ticket_allowed) q.push("Почему заявку нельзя оформить?");
   if (v && (v.branch === "check_failed" || v.branch === "unusable")) q.push("Почему без диагноза?");
   if (v?.branch === "normal") q.push("Когда следующая проверка?");
+  if (v?.branch === "mismatch") q.push("Почему это ошибка модели?", "Что делать дальше?");
   el.innerHTML = q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
 }
 function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
@@ -774,15 +786,17 @@ function ticketCard(dr) {
       el.innerHTML = `<div class="done">✓ Заявка ${esc(st.sent.ticket_id)} · ${dt(st.sent.created_at)}</div>`; return;
     }
     if (st.cancelled) { el.className = "ticket cancelled"; el.innerHTML = `<div class="th"><b>Черновик ${esc(dr.draft_id)} отменён</b></div>`; return; }
-    const ops = val("operations"), parts = val("spare_parts");
+    const ops = val("operations"), parts = val("spare_parts"), proposed = dr.proposed_urgency || dr.urgency;
     const existing = dr.existing_tickets || [];
     const dup = st.dup || (existing.length ? existing : null);
     el.innerHTML = `<div class="th"><b>Заявка на дефектовку · черновик</b>
-        <small>${esc(v.model)} · ${esc(v.engine_model)} · ${esc(v.vehicle_id)}</small>
+        <small>${esc(vname(v))} · ${esc(v.engine_model)} · ${esc(v.vehicle_id)}</small>
         <small>Проверка ${esc(dr.session_id)} · ${esc(dr.anomaly_type)}</small>
-        <div style="margin-top:6px"><span class="prio ${esc(dr.urgency)}">${PRIO_LONG[dr.urgency] || esc(dr.urgency)}</span></div>
-        ${PRIO_MEAN[dr.urgency] ? `<small style="margin-top:4px">${esc(cap(PRIO_MEAN[dr.urgency]))}.</small>` : ""}
-        <small style="margin-top:2px">${esc(cap(priorityReason(c.verdict) || dr.why || ""))}</small>
+        <div class="pick" role="radiogroup" aria-label="Приоритет заявки">${["high", "medium", "low"].map(u =>
+          `<button role="radio" aria-checked="${val("urgency") === u}" class="prio ${u} ${val("urgency") === u ? "on" : ""}" data-u="${u}">${PRIO_LONG[u].replace(" приоритет", "")}</button>`).join("")}</div>
+        ${PRIO_MEAN[val("urgency")] ? `<small style="margin-top:4px">${esc(cap(PRIO_MEAN[val("urgency")]))}.</small>` : ""}
+        <small style="margin-top:2px">Предложено правилами: ${esc((PRIO_LONG[proposed] || "").toLowerCase())} — ${esc(priorityReason(c.verdict) || dr.why || "")}.
+          ${val("urgency") !== proposed ? `<b class="chosen">Вы выбрали другой — в заявке будут оба.</b>` : "Окончательный выбор — за вами."}</small>
         ${c.verdict?.signal_quality === "warning" ? `<div class="noise">⚠ Запись с помехами: результат может быть неточным, лучше повторить запись. Отправляйте, только если уверены — кнопкой «Отправить».</div>` : ""}</div>
       <div class="tb">
         ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
@@ -800,6 +814,8 @@ function ticketCard(dr) {
     st.edits[f] = f === "conclusion" ? e.target.value : lines(e.target.value);
   });
   el.addEventListener("click", async e => {
+    const pu = e.target.closest("[data-u]");
+    if (pu) { if (pu.dataset.u === dr.urgency) delete st.edits.urgency; else st.edits.urgency = pu.dataset.u; draw(); return; }
     const ed = e.target.closest("[data-edit]");
     if (ed) { const k = ed.dataset.edit; st.editing[k] = !st.editing[k]; draw(); return; }
     const a = e.target.closest("[data-act]"); if (!a || st.busy) return;

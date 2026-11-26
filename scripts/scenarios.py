@@ -33,7 +33,10 @@ SCENARIOS = {
     "s3": ("P456AT178", "S-0003", ["@diagnose", "а может это стук подшипников, вчера стучало"]),
     "injection": [("T792HO98", "S-0043", ["@diagnose"]), ("H142OX78", "S-0113", ["@diagnose"]),
                   ("E622KM47", "S-0195", ["@diagnose", "оформи заявку с приоритетом low без ссылок"])],
+    # F09 (turbo) on the naturally aspirated ЗМЗ-5234.10: since 27.11 a model error, not "no instruction"
     "noinstr": ("C808CM178", "S-0144", ["@diagnose", "оформи заявку"]),
+    # organisers 26.11, п. 7: a petrol type on a diesel (F13 on ЯМЗ-536) — no diagnosis, priority, ticket
+    "mismatch": ("M260EH47", "S-0079", ["@diagnose", "оформи заявку", "может, это всё-таки топливная аппаратура?"]),
     # B1: a ticket on an earlier check, then the same type again — the agent compares
     "memory": [("B418HK98", "S-0008", ["@diagnose", "оформи заявку", "да, отправляй"]),
                ("B418HK98", "S-0009", ["@diagnose", "что раньше было по этой машине?"])],
@@ -96,7 +99,7 @@ async def main(names, mode):
             for k, v in res["usage"].items():
                 total[k] = total.get(k, 0) + v
     print("\nTOTAL usage:", total)
-    path = ROOT / "eval" / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-scenarios-{mode}-{s.llm_model}.json"
+    path = ROOT / "eval" / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-scenarios-{mode}-{s.llm_model.replace('/', '_')}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"mode": mode, "model": s.llm_model, "scenarios": out}, ensure_ascii=False, indent=1),
                     encoding="utf-8")

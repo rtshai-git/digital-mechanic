@@ -59,17 +59,29 @@ def test_advice_follows_the_meaning_of_the_priority(fleet):
     assert r.priority == "high" and "до выпуска в рейс" in r.advice
 
 
-def test_no_instruction_gives_a_referral_text(fleet):
-    r = verdict(fleet, "T801PO178", "S-0046")
-    assert not r.ticket_allowed and r.referral.startswith("Рекомендация на дефектовку")
-    assert "T801PO178" in r.referral and "S-0046" in r.referral and r.anomaly_type in r.referral
-    assert "инструкции по этому типу неисправности нет" in r.referral
+# No instruction: the type fits the engine but its manuals do not cover it. None of the 195 checks
+# is such (all 7 former cases are types the engine cannot have), so the check is made up: F07
+# (gearbox — a separate unit, only mentioned in the ЯМЗ-536 manuals).
+NO_INSTR = {"vehicle_id": "M333YK47", "session_id": "S-X", "status": "anomaly", "anomaly_type": "F07",
+            "anomaly_title": "Коробка передач", "anomaly_score": 0.75, "confidence": 0.8,
+            "signal_quality": "good", "description": "Гул в зоне коробки", "model_version": "mock-v1"}
 
 
-def test_no_instruction(fleet):
-    r = verdict(fleet, "C808CM178", "S-0144")
-    assert r.instruction is False and not r.ticket_allowed and r.priority == "high"
-    assert r.entry_pages == []
+def test_no_instruction_gives_a_referral_text():
+    r = evaluate(NO_INSTR, "ЯМЗ-536")
+    assert r.branch == "anomaly" and r.instruction is False and not r.ticket_allowed and r.priority
+    assert r.referral.startswith("Рекомендация на дефектовку") and "M333YK47" in r.referral
+    assert "инструкции по этому типу неисправности нет" in r.referral and r.entry_pages == []
+
+
+def test_type_the_engine_cannot_have_is_a_model_error(fleet):
+    # F09 (turbo) on the naturally aspirated petrol ЗМЗ-5234.10 and F11 (EGR) on ЯМЗ-236М2
+    for vid, sid, code in (("C808CM178", "S-0144", "F09"), ("T801PO178", "S-0046", "F11")):
+        r = verdict(fleet, vid, sid)
+        assert (r.branch, r.anomaly_type, r.priority, r.trust, r.ticket_allowed) == ("mismatch", code, None, None, False)
+        assert "не подходит двигателю" in r.why and "ошибка модели" in r.why
+        assert r.advice.startswith("Повторите проверку") and r.referral.startswith("Рекомендация: повторная проверка")
+        assert r.entry_pages == [] and r.trend == []
 
 
 @pytest.mark.parametrize("vid,sid,branch,code", [
@@ -107,7 +119,7 @@ def test_all_checks_evaluate(fleet):
             r = evaluate(s, v.engine_model, v.history_until(s["session_id"]))
             branches[r.branch] = branches.get(r.branch, 0) + 1
             assert not (r.branch != "anomaly" and r.ticket_allowed)
-    assert branches == {"normal": 111, "anomaly": 69, "check_failed": 15}
+    assert branches == {"normal": 111, "anomaly": 62, "mismatch": 7, "check_failed": 15}
 
 
 def test_words_do_not_confirm_a_draft_on_a_noisy_record(fleet):

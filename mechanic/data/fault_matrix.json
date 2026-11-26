@@ -1,5 +1,5 @@
 {
- "_about": "F01-F14 x engine: is there an instruction in THIS engine's manuals, entry pages (PDF), stop instruction. Built 2026-11-26 in sprint window S7 from the issued PDFs; see docs/defects.md.",
+ "_about": "F01-F14 x engine: is there an instruction in THIS engine's manuals, entry pages (PDF), stop instruction. Built 2026-11-26 in sprint window S7 from the issued PDFs; see docs/defects.md. absent: true — the unit does not exist on this engine by its manual (diesel: no ignition or petrol feed; petrol: no diesel injection; no turbo; gear-driven camshaft: no timing chain; ЯМЗ-236М2: no EGR). Such a type from the ML service is a model error, not a diagnosis (organisers 26.11, п. 7; R-18).",
  "classes": {
   "A": [
    "F02",
@@ -120,7 +120,8 @@
    },
    "F09": {
     "instruction": false,
-    "note": "двигатель без наддува: турбокомпрессора у ЯМЗ-236М2 нет"
+    "note": "двигатель без наддува: турбокомпрессора у ЯМЗ-236М2 нет",
+    "absent": true
    },
    "F10": {
     "instruction": true,
@@ -134,19 +135,23 @@
    },
    "F11": {
     "instruction": false,
-    "note": "системы рециркуляции отработавших газов у ЯМЗ-236М2 нет, в руководствах она не описана"
+    "note": "системы рециркуляции отработавших газов у ЯМЗ-236М2 нет, в руководствах она не описана",
+    "absent": true
    },
    "F12": {
     "instruction": false,
-    "note": "дизель: системы зажигания нет"
+    "note": "дизель: системы зажигания нет",
+    "absent": true
    },
    "F13": {
     "instruction": false,
-    "note": "дизель: подачи бензина нет"
+    "note": "дизель: подачи бензина нет",
+    "absent": true
    },
    "F14": {
     "instruction": false,
-    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет",
+    "absent": true
    }
   },
   "ЯМЗ-536": {
@@ -273,15 +278,18 @@
    },
    "F12": {
     "instruction": false,
-    "note": "дизель: системы зажигания нет"
+    "note": "дизель: системы зажигания нет",
+    "absent": true
    },
    "F13": {
     "instruction": false,
-    "note": "дизель: подачи бензина нет"
+    "note": "дизель: подачи бензина нет",
+    "absent": true
    },
    "F14": {
     "instruction": false,
-    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет",
+    "absent": true
    }
   },
   "ЗМЗ-5234.10": {
@@ -359,11 +367,13 @@
    },
    "F08": {
     "instruction": false,
-    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+    "note": "бензиновый двигатель: дизельной топливоподачи нет",
+    "absent": true
    },
    "F09": {
     "instruction": false,
-    "note": "двигатель без наддува: турбокомпрессора нет"
+    "note": "двигатель без наддува: турбокомпрессора нет",
+    "absent": true
    },
    "F10": {
     "instruction": false,
@@ -411,7 +421,8 @@
    },
    "F14": {
     "instruction": false,
-    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет",
+    "absent": true
    }
   },
   "ЗМЗ-40904.10": {
@@ -512,11 +523,13 @@
    },
    "F08": {
     "instruction": false,
-    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+    "note": "бензиновый двигатель: дизельной топливоподачи нет",
+    "absent": true
    },
    "F09": {
     "instruction": false,
-    "note": "двигатель без наддува: турбокомпрессора нет"
+    "note": "двигатель без наддува: турбокомпрессора нет",
+    "absent": true
    },
    "F10": {
     "instruction": false,
@@ -664,11 +677,13 @@
    },
    "F08": {
     "instruction": false,
-    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+    "note": "бензиновый двигатель: дизельной топливоподачи нет",
+    "absent": true
    },
    "F09": {
     "instruction": false,
-    "note": "двигатель без наддува: турбокомпрессора нет"
+    "note": "двигатель без наддува: турбокомпрессора нет",
+    "absent": true
    },
    "F10": {
     "instruction": false,

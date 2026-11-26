@@ -31,6 +31,10 @@ def _row(v, verdict, tickets) -> dict:
             reason += "; руководство велит остановить двигатель"
         if not verdict.instruction:
             reason += "; инструкции нет — дефектовка"
+    elif verdict.branch == "mismatch":
+        group = "attention"
+        reason = (f"ошибка модели: «{(verdict.anomaly_title or verdict.anomaly_type or '').lower()}» не подходит "
+                  "двигателю — повторить проверку")
     elif verdict.branch in ("check_failed", "unusable"):
         group, reason = "attention", "сбой записи — повторить запись"
     else:
@@ -49,7 +53,7 @@ def _rank(r: dict) -> tuple:
         k = 0 if r["stop"] else 1
     elif r["priority"] == "medium":
         k = 2
-    elif r["last_status"] == "check_failed":
+    elif r["last_status"] == "check_failed" or r["reason"].startswith("ошибка модели"):
         k = 3
     elif r["priority"] == "low":
         k = 4

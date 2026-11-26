@@ -70,7 +70,7 @@ class Verdict:
     vehicle_id: str
     session_id: str
     engine_model: str
-    branch: str                      # check_failed | unusable | normal | anomaly
+    branch: str                      # check_failed | unusable | normal | anomaly | mismatch
     anomaly_type: str | None = None
     anomaly_title: str | None = None
     anomaly_score: float | None = None
@@ -159,9 +159,24 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
         v.ticket_note = "при норме заявка не оформляется"
         return v
 
+    # Step 1b: a type this engine cannot have (petrol feed on a diesel, …) — the vehicle card is
+    # right, the model is wrong: no diagnosis, priority or ticket (organisers 26.11, п. 7; R-18).
+    code = v.anomaly_type or ""
+    c = faults.cell(engine_model, code) if code else None
+    if c and c.get("absent"):
+        v.branch = "mismatch"
+        v.instruction, v.instruction_note = False, c.get("note", "")
+        v.why = (f"Тип {code} «{v.anomaly_title or code}» не подходит двигателю {engine_model}"
+                 f" ({v.instruction_note}). Это ошибка модели диагностики, а не диагноз: по карточке машины"
+                 " двигатель другой. Диагноз и приоритет по этому типу не ставятся.")
+        v.advice = "Повторите проверку; если посторонний звук останется — направьте машину на дефектовку."
+        v.ticket_note = (f"тип {code} не подходит двигателю {engine_model} — ошибка модели; заявка в ТОиР до "
+                         "уточнения не оформляется")
+        v.referral = _referral(v)
+        return v
+
     # Step 2: anomaly — how far to trust the fault type.
     v.branch = "anomaly"
-    code = v.anomaly_type or ""
     conf = v.confidence or 0.0
     v.trust = "confident" if conf >= CONFIDENT else "probable" if conf >= PROBABLE else "unknown"
     v.fault_class = faults.fault_class(code)
@@ -229,8 +244,20 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
 
 
 def _referral(v: Verdict) -> str:
-    """The defect-inspection recommendation the mechanic copies when the manual has no instruction."""
+    """The defect-inspection recommendation the mechanic copies when the manual has no instruction
+    (or the type does not fit the engine)."""
     noise = ", запись с помехами" if v.signal_quality == "warning" else ""
+    if v.branch == "mismatch":
+        return "\n".join([
+            "Рекомендация: повторная проверка или дефектовка",
+            f"Машина {v.vehicle_id}, двигатель {v.engine_model} (по карточке машины).",
+            f"Акустическая проверка {v.session_id}: модель указала тип {v.anomaly_type} «{v.anomaly_title or v.anomaly_type}», "
+            f"оценка отклонения {_fmt(v.anomaly_score)}, уверенность {_fmt(v.confidence)}{noise}"
+            f"{', модель ' + v.model_version if v.model_version else ''}.",
+            f"Этот тип не подходит двигателю {v.engine_model}: {v.instruction_note}. Это ошибка модели, диагноз не ставится.",
+            *( [f"Признаки: {v.symptoms.rstrip('.')}."] if v.symptoms else [] ),
+            "Прошу повторить проверку; если посторонний звук останется — провести дефектовку и установить его источник.",
+            "Заявка в ТОиР до уточнения не оформлена."])
     lines = [
         "Рекомендация на дефектовку",
         f"Машина {v.vehicle_id}, двигатель {v.engine_model}.",
