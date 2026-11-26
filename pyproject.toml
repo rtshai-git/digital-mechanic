@@ -8,6 +8,10 @@ dependencies = [
     "uvicorn>=0.30",
     "httpx>=0.27",
     "pydantic>=2.7",
+    "pymupdf>=1.24",          # AGPL-3.0, disclosed in docs/components.md (R-8)
+    "snowballstemmer>=2.2",
+    "numpy>=1.26",
+    "sentence-transformers>=3.0",  # multilingual-e5 on CPU; torch CPU build in Dockerfile
 ]
 
 [project.optional-dependencies]

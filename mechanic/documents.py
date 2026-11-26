@@ -15,6 +15,7 @@ class Manual:
     title: str       # what the mechanic sees
     filename: str    # file name on the customer's disk
     pages: int       # PDF pages, to verify the issued edition
+    page_titles: bool = False  # each page opens with its operation title in body font
 
 
 MANUALS = {
@@ -27,7 +28,7 @@ MANUALS = {
         Manual("yamz536-re", "536.3902150 РЭ", "ЯМЗ-536 — руководство по эксплуатации",
                "yamz-536_re_2016.pdf", 285),
         Manual("yamz536-rk", "536.01.02 РК", "ЯМЗ-536 — руководство по ремонту",
-               "yamz-536_rk_2013.pdf", 603),
+               "yamz-536_rk_2013.pdf", 603, page_titles=True),
         Manual("zmz5234-rr", "Двигатели ЗМЗ-5234.10 со сцеплением. Руководство по ремонту",
                "ЗМЗ-5234.10 — руководство по ремонту", "zmz-5234_rk_2025.pdf", 158),
         Manual("zmz409-re", "Двигатели ЗМЗ-40904.10 и ЗМЗ-40905.10. Руководство по эксплуатации, "
