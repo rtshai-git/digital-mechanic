@@ -1,0 +1,73 @@
+"""Mode and model of the whole stand (R-15, R-16), switched on /admin, kept in the store.
+
+After a restart the stand starts from the deployment settings (AGENT_MODE, LLM_PROVIDER,
+LLM_MODEL): R-16. A choice made on /admin lives in SQLite until the next restart, so every
+worker and every new chat sees the same mode and model.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .store import Store
+
+MODES = {
+    "agent": "агент",
+    "pipeline": "pipeline",
+}
+# Only models that passed the test set (R-16); Gemini and DeepSeek join after S16.
+MODELS = [
+    {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5"},
+    {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5"},
+]
+# Not wired yet: the pipeline mode arrives in S11a; until then the choice is only stored.
+NOT_WIRED = {"pipeline"}
+
+
+def model_title(provider: str, model: str) -> str:
+    for m in MODELS:
+        if m["provider"] == provider and m["model"] == model:
+            return m["title"]
+    return f"{provider}:{model}" if model else provider
+
+
+@dataclass(frozen=True)
+class StandState:
+    mode: str
+    provider: str
+    model: str
+    source: str
+    updated_at: str
+
+    def public(self) -> dict:
+        return {"mode": self.mode, "mode_title": MODES.get(self.mode, self.mode),
+                "mode_wired": self.mode not in NOT_WIRED, "provider": self.provider, "model": self.model,
+                "model_title": model_title(self.provider, self.model), "source": self.source,
+                "updated_at": self.updated_at}
+
+
+class Stand:
+    def __init__(self, store: Store, mode: str, provider: str, model: str):
+        self.store = store
+        # The deployment settings win after a restart (R-16).
+        mode = mode if mode in MODES else "agent"
+        store.set_setting("mode", mode, "env")
+        store.set_setting("llm", f"{provider}:{model}", "env")
+
+    def state(self) -> StandState:
+        s = self.store.settings()
+        provider, _, model = s["llm"]["value"].partition(":")
+        latest = max((s["mode"], s["llm"]), key=lambda x: x["updated_at"])
+        return StandState(s["mode"]["value"], provider, model, latest["source"], latest["updated_at"])
+
+    def choose(self, mode: str | None = None, model: str | None = None) -> StandState:
+        """Admin's choice; raises ValueError for anything outside the lists."""
+        if mode is not None:
+            if mode not in MODES:
+                raise ValueError(f"неизвестный режим: {mode}")
+            self.store.set_setting("mode", mode, "admin")
+        if model is not None:
+            m = next((m for m in MODELS if m["model"] == model), None)
+            if m is None:
+                raise ValueError(f"модели {model} нет в списке стенда")
+            self.store.set_setting("llm", f"{m['provider']}:{m['model']}", "admin")
+        return self.state()

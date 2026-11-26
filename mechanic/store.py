@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS tickets (
     id INTEGER PRIMARY KEY, ticket_id TEXT NOT NULL, draft_id TEXT NOT NULL, chat_id TEXT NOT NULL,
     vehicle_id TEXT NOT NULL, session_id TEXT NOT NULL, anomaly_type TEXT NOT NULL, urgency TEXT NOT NULL,
     body TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL, source TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS tickets_vehicle ON tickets(vehicle_id, session_id);
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id);
 """
@@ -64,6 +66,17 @@ class Store:
         rows = self._all(f"SELECT id FROM {table} WHERE id LIKE ?", (prefix + "%",))
         nums = [int(r["id"][len(prefix):]) for r in rows if r["id"][len(prefix):].isdigit()]
         return max(nums, default=0)
+
+    # -- stand settings (R-16): mode and model for the whole stand ------------------------------
+
+    def set_setting(self, key: str, value: str, source: str) -> None:
+        self._x("INSERT INTO settings VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
+                "value = excluded.value, source = excluded.source, updated_at = excluded.updated_at",
+                (key, value, source, now()))
+
+    def settings(self) -> dict[str, dict]:
+        return {r["key"]: {"value": r["value"], "source": r["source"], "updated_at": r["updated_at"]}
+                for r in self._all("SELECT * FROM settings")}
 
     # -- chats and messages -------------------------------------------------------------------
 

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Администратор · Цифровой механик</title>
+<style>
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1d2326;--muted:#66707a;--line:#dfe2dd;--accent:#1f6f8b;--ai:#fff;--bad:#b3261e;--ok:#2f7a3a}
+@media (prefers-color-scheme:dark){:root{--bg:#14191c;--card:#1d2428;--ink:#e6eaec;--muted:#9aa5ad;--line:#2c353a;--accent:#5fb3d1;--ai:#0d1417;--bad:#ff8a80;--ok:#81c784}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 14px 30px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px}
+label.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+label.opt:first-of-type{border-top:0}label.opt small{display:block;color:var(--muted);font-size:13px}
+input[type=password]{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;font-weight:600;cursor:pointer;background:var(--accent);color:var(--ai);width:100%}
+button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0}
+.msg{font-size:14px;margin-top:10px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.now{font-size:14px;color:var(--muted)}a{color:var(--accent)}
+</style>
+</head><body><main>
+<h1>Администратор стенда</h1>
+<p class="sub">Режим и модель для всего стенда. Нужен пароль администратора.</p>
+<form class="card" id="f"><input type="password" id="p" placeholder="пароль" autocomplete="current-password" required>
+<div style="height:10px"></div><button>Войти</button><div class="msg bad" id="m"></div></form>
+<p class="sub"><a href="/">← к приложению</a></p>
+</main>
+<script>
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const m = document.getElementById("m"); m.textContent = "";
+  const r = await fetch("/admin/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: document.getElementById("p").value }) });
+  if (r.ok) location.reload();
+  else { let t; try { t = (await r.json()).detail; } catch { t = r.statusText; } m.textContent = t; }
+});
+</script></body></html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Администратор · Цифровой механик</title>
+<style>
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1d2326;--muted:#66707a;--line:#dfe2dd;--accent:#1f6f8b;--ai:#fff;--bad:#b3261e;--ok:#2f7a3a}
+@media (prefers-color-scheme:dark){:root{--bg:#14191c;--card:#1d2428;--ink:#e6eaec;--muted:#9aa5ad;--line:#2c353a;--accent:#5fb3d1;--ai:#0d1417;--bad:#ff8a80;--ok:#81c784}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 14px 30px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px}
+label.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+label.opt:first-of-type{border-top:0}label.opt small{display:block;color:var(--muted);font-size:13px}
+input[type=password]{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;font-weight:600;cursor:pointer;background:var(--accent);color:var(--ai);width:100%}
+button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0}
+.msg{font-size:14px;margin-top:10px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.now{font-size:14px;color:var(--muted)}a{color:var(--accent)}
+</style>
+</head><body><main>
+<h1>Администратор стенда</h1>
+<p class="sub">Выбор действует для всех пользователей стенда со следующего сообщения агенту.
+После перезапуска стенд берёт режим и модель из настроек развёртывания.</p>
+<div class="card"><h2>Сейчас</h2><div class="now" id="now">…</div></div>
+<form id="f">
+<div class="card"><h2>Режим</h2><div id="modes"></div></div>
+<div class="card"><h2>Модель</h2><div id="models"></div></div>
+<button>Сохранить</button><div class="msg" id="m"></div>
+</form>
+<p class="sub" style="margin-top:16px"><a href="/">← к приложению</a> · <button class="ghost" id="out" type="button">выйти</button></p>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function now(s) {
+  document.getElementById("now").innerHTML = `Режим: <b>${esc(s.mode_title)}</b>${s.mode_wired ? "" : " — ещё не подключён, отвечает агент"}<br>
+    Модель: <b>${esc(s.model_title)}</b><br>Изменено: ${esc(s.updated_at)} (${s.source === "admin" ? "администратором" : "настройки развёртывания"})`;
+}
+async function load() {
+  const r = await fetch("/admin/state");
+  if (r.status === 401 || r.status === 503) { location.reload(); return; }
+  const d = await r.json(); now(d.state);
+  document.getElementById("modes").innerHTML = d.modes.map(m => `<label class="opt"><input type="radio" name="mode" value="${esc(m.id)}" ${m.id === d.state.mode ? "checked" : ""}>
+    <span>${esc(m.title)}<small>${m.id === "agent" ? "модель сама выбирает инструменты (Р-13)" : "код по шагам, модель только объясняет (Р-15)"}${m.wired ? "" : " · подключается в С11а, пока только сохраняется"}</small></span></label>`).join("");
+  document.getElementById("models").innerHTML = d.models.map(m => `<label class="opt"><input type="radio" name="model" value="${esc(m.model)}" ${m.model === d.state.model ? "checked" : ""}>
+    <span>${esc(m.title)}<small>${esc(m.model)}</small></span></label>`).join("");
+}
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), m = document.getElementById("m");
+  const r = await fetch("/admin/state", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: f.get("mode"), model: f.get("model") }) });
+  let d; try { d = await r.json(); } catch { d = {}; }
+  if (r.ok) { now(d); m.className = "msg ok"; m.textContent = "Сохранено."; }
+  else { m.className = "msg bad"; m.textContent = d.detail || r.statusText; if (r.status === 401) location.reload(); }
+});
+document.getElementById("out").addEventListener("click", async () => { await fetch("/admin/logout", { method: "POST" }); location.reload(); });
+load();
+</script></body></html>

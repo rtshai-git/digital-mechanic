@@ -115,6 +115,10 @@ class Agent:
         self._ids = itertools.count(self.store.last_number("chats", "C-") + 1)
         self._drafts = itertools.count(self.store.last_number("drafts", "D-") + 1)
 
+    def use_adapter(self, adapter: Adapter) -> None:
+        """The stand's model changed on /admin (R-16): new turns go to the new model."""
+        self.llm = adapter
+
     # -- chats -----------------------------------------------------------------------------
 
     def open_chat(self, vehicle_id: str, session_id: str | None = None) -> Chat:

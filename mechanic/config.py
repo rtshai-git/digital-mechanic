@@ -42,6 +42,12 @@ class Settings:
     llm_base_url: str = field(default_factory=lambda: _env("LLM_BASE_URL", ""))
     llm_api_key: str = field(default_factory=lambda: _env("LLM_API_KEY", ""))
 
+    # R-15: agent | pipeline. R-16: the stand's admin page switches mode and model; these
+    # values are what the stand starts with after a restart.
+    agent_mode: str = field(default_factory=lambda: _env("AGENT_MODE", "agent"))
+    # R-16: password of /admin, separate from the stand login (R-11). Empty: /admin is closed.
+    admin_password: str = field(default_factory=lambda: _env("ADMIN_PASSWORD", ""))
+
     def __post_init__(self):
         # Paths not set explicitly live under DATA_DIR.
         if not str(self.vehicles_path) or str(self.vehicles_path) == ".":

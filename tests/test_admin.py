@@ -1,0 +1,79 @@
+"""The page and the admin page (R-16): password, stand-wide mode and model, only listed models."""
+import importlib
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+def _app(tmp_path, monkeypatch, password="s3cret"):
+    mock = tmp_path / "mock" / "archive" / "data"
+    mock.mkdir(parents=True, exist_ok=True)
+    (mock / "vehicles.json").write_text(json.dumps({"vehicles": []}), encoding="utf-8")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("STORE_PATH", str(tmp_path / "store.sqlite"))
+    monkeypatch.setenv("ADMIN_PASSWORD", password)
+    monkeypatch.setenv("AGENT_MODE", "agent")
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "claude-sonnet-5-5")
+    import mechanic.app as app_module
+    importlib.reload(app_module)
+    return app_module, TestClient(app_module.app)
+
+
+def test_page_is_served(tmp_path, monkeypatch):
+    _, c = _app(tmp_path, monkeypatch)
+    r = c.get("/")
+    assert r.status_code == 200 and "Цифровой механик" in r.text and "/chats/" in r.text
+
+
+def test_admin_closed_without_password(tmp_path, monkeypatch):
+    _, c = _app(tmp_path, monkeypatch)
+    r = c.get("/admin")
+    assert r.status_code == 401 and 'type="password"' in r.text and "Сохранить" not in r.text
+    assert c.get("/admin/state").status_code == 401
+    assert c.post("/admin/state", json={"model": "claude-opus-5-5"}).status_code == 401
+    c.cookies.set("dm_admin", "forged", path="/admin")
+    assert c.get("/admin/state").status_code == 401
+    assert c.post("/admin/login", json={"password": "wrong"}).status_code == 401
+
+
+def test_admin_closed_when_no_password_configured(tmp_path, monkeypatch):
+    _, c = _app(tmp_path, monkeypatch, password="")
+    assert c.get("/admin").status_code == 503
+    assert c.post("/admin/login", json={"password": ""}).status_code == 503
+    assert c.get("/admin/state").status_code == 503
+
+
+def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
+    app_module, c = _app(tmp_path, monkeypatch)
+    assert c.get("/stand").json()["model_title"] == "Claude Sonnet 5.5"
+    assert c.post("/admin/login", json={"password": "s3cret"}).status_code == 200
+    page = c.get("/admin")
+    assert page.status_code == 200 and "Сохранить" in page.text
+    st = c.get("/admin/state").json()
+    assert [m["title"] for m in st["models"]] == ["Claude Sonnet 5.5", "Claude Opus 5.5"]
+    r = c.post("/admin/state", json={"mode": "pipeline", "model": "claude-opus-5-5"})
+    assert r.status_code == 200
+    s = c.get("/stand").json()                                  # any viewer, no cookie needed
+    assert s["mode"] == "pipeline" and s["mode_wired"] is False and s["model"] == "claude-opus-5-5"
+    assert s["source"] == "admin"
+    assert app_module.store().settings()["llm"]["value"] == "anthropic:claude-opus-5-5"
+    for bad in ({"model": "gpt-5"}, {"model": "gemini-3.8-flash"}, {"mode": "auto"}):
+        assert c.post("/admin/state", json=bad).status_code == 422
+
+
+def test_agent_follows_the_stand_model(tmp_path, monkeypatch):
+    pytest.importorskip("anthropic")
+    app_module, c = _app(tmp_path, monkeypatch)
+    monkeypatch.setattr(app_module, "_agent", lambda: type("A", (), {"use_adapter": lambda self, a: setattr(self, "llm", a)})())
+    app_module.stand().choose(model="claude-opus-5-5")
+    assert app_module.agent().llm.model == "claude-opus-5-5"
+
+
+def test_restart_takes_deployment_settings(tmp_path, monkeypatch):
+    app_module, _ = _app(tmp_path, monkeypatch)
+    app_module.stand().choose(mode="pipeline", model="claude-opus-5-5")
+    app_module, c = _app(tmp_path, monkeypatch)                # same store, new process
+    s = c.get("/stand").json()
+    assert s["mode"] == "agent" and s["model"] == "claude-sonnet-5-5" and s["source"] == "env"

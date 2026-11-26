@@ -1,19 +1,24 @@
-"""Digital Mechanic API service."""
+"""Digital Mechanic API service and its page."""
+import asyncio
+import hashlib
+import hmac
 import json
-
 from functools import lru_cache
+from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__
 from .config import load_settings
 from .documents import MANUALS, manual_path, manuals_for
 from .fleet import Fleet
+from .llm import DEFAULT_MODELS
 
 settings = load_settings()
+WEB = Path(__file__).parent / "web"
 
 app = FastAPI(
     title="Цифровой механик",
@@ -105,13 +110,45 @@ def list_tickets(vehicle_id: str | None = None, session_id: str | None = None):
 # --- the agent -------------------------------------------------------------------------
 
 @lru_cache(maxsize=1)
-def agent():
-    from .agent import Agent
+def stand():
+    from .stand import Stand
+    provider = (settings.llm_provider or "anthropic").lower()
+    return Stand(store(), settings.agent_mode, provider, settings.llm_model or DEFAULT_MODELS.get(provider, ""))
+
+
+_adapters: dict = {}
+
+
+def _adapter(provider: str, model: str):
+    """One client per model; a model chosen on /admin shares the deployment's key and address."""
     from .llm import make_adapter
+    key = (provider, model)
+    if key not in _adapters:
+        _adapters[key] = make_adapter(provider, model, settings.llm_api_key, settings.llm_base_url)
+    return _adapters[key]
+
+
+@lru_cache(maxsize=1)
+def _agent():
+    from .agent import Agent
     from .search import Searcher
-    adapter = make_adapter(settings.llm_provider, settings.llm_model, settings.llm_api_key, settings.llm_base_url)
-    return Agent(adapter, fleet(), Searcher(settings.index_dir), settings.mock_ml_url, settings.mock_toir_url,
-                 store())
+    s = stand().state()
+    return Agent(_adapter(s.provider, s.model), fleet(), Searcher(settings.index_dir), settings.mock_ml_url,
+                 settings.mock_toir_url, store())
+
+
+def agent():
+    """The agent on the stand's current model: a switch on /admin applies to the next turn."""
+    a = _agent()
+    s = stand().state()
+    a.use_adapter(_adapter(s.provider, s.model))
+    return a
+
+
+@app.get("/stand")
+def stand_state():
+    """Mode and model of the stand, for the page header."""
+    return stand().state().public()
 
 
 class ChatOpen(BaseModel):
@@ -182,3 +219,89 @@ async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
     except TicketError as e:
         raise HTTPException(422, str(e)) from e
     return _ndjson(agent().send(chat, f"Механик нажал «Отправить» под черновиком {draft_id}."))
+
+
+# --- the page and the admin page (R-16) ---------------------------------------------------------
+
+@app.get("/", include_in_schema=False)
+def page():
+    return FileResponse(WEB / "index.html", media_type="text/html; charset=utf-8")
+
+
+ADMIN_COOKIE = "dm_admin"
+
+
+def _admin_token() -> str:
+    return hmac.new(settings.admin_password.encode(), b"digital-mechanic-admin-v1", hashlib.sha256).hexdigest()
+
+
+def _is_admin(request: Request) -> bool:
+    if not settings.admin_password:
+        return False
+    return hmac.compare_digest(request.cookies.get(ADMIN_COOKIE, ""), _admin_token())
+
+
+def _require_admin(request: Request) -> None:
+    if not settings.admin_password:
+        raise HTTPException(503, "страница администратора закрыта: ADMIN_PASSWORD не задан")
+    if not _is_admin(request):
+        raise HTTPException(401, "нужен пароль администратора")
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page(request: Request):
+    """Without the admin cookie only the password form is served, with 401."""
+    if _is_admin(request):
+        return FileResponse(WEB / "admin.html", media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
+    status = 401 if settings.admin_password else 503
+    return HTMLResponse((WEB / "admin-login.html").read_text(encoding="utf-8"), status_code=status,
+                        headers={"Cache-Control": "no-store"})
+
+
+class AdminLogin(BaseModel):
+    password: str
+
+
+@app.post("/admin/login", include_in_schema=False)
+async def admin_login(body: AdminLogin, request: Request):
+    if not settings.admin_password:
+        raise HTTPException(503, "страница администратора закрыта: ADMIN_PASSWORD не задан")
+    if not hmac.compare_digest(body.password.encode(), settings.admin_password.encode()):
+        await asyncio.sleep(1.0)            # slows down guessing
+        raise HTTPException(401, "неверный пароль")
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    r = JSONResponse({"ok": True})
+    r.set_cookie(ADMIN_COOKIE, _admin_token(), max_age=7 * 24 * 3600, httponly=True, samesite="strict",
+                 secure=secure, path="/admin")
+    return r
+
+
+@app.post("/admin/logout", include_in_schema=False)
+def admin_logout():
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(ADMIN_COOKIE, path="/admin")
+    return r
+
+
+class AdminChoice(BaseModel):
+    mode: str | None = None
+    model: str | None = None
+
+
+@app.get("/admin/state", include_in_schema=False)
+def admin_state(request: Request):
+    from .stand import MODELS, MODES, NOT_WIRED
+    _require_admin(request)
+    return {"state": stand().state().public(),
+            "modes": [{"id": k, "title": v, "wired": k not in NOT_WIRED} for k, v in MODES.items()],
+            "models": MODELS}
+
+
+@app.post("/admin/state", include_in_schema=False)
+def admin_choose(body: AdminChoice, request: Request):
+    _require_admin(request)
+    try:
+        return stand().choose(body.mode, body.model).public()
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e

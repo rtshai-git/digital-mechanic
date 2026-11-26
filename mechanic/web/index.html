@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a33">
+<title>Цифровой механик</title>
+<style>
+:root {
+  --bg: #f3f4f1; --card: #ffffff; --ink: #1d2326; --muted: #66707a; --line: #dfe2dd;
+  --accent: #1f6f8b; --accent-ink: #ffffff; --bar: #1f2a33; --bar-ink: #eef2f4;
+  --high: #b3261e; --medium: #b06a00; --low: #3c7a3c; --warn: #8a5a00; --ok: #2f7a3a;
+  --user: #dcebf2; --chip: #eef1ec; --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14191c; --card: #1d2428; --ink: #e6eaec; --muted: #9aa5ad; --line: #2c353a;
+    --accent: #5fb3d1; --accent-ink: #0d1417; --bar: #0f1417; --bar-ink: #e6eaec;
+    --high: #ff8a80; --medium: #ffb74d; --low: #81c784; --warn: #ffcc80; --ok: #81c784;
+    --user: #23404d; --chip: #263036;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%;
+}
+button, input, textarea { font: inherit; color: inherit; }
+.app { max-width: 480px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+
+/* top bar */
+.bar {
+  position: sticky; top: 0; z-index: 5; background: var(--bar); color: var(--bar-ink);
+  padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; display: flex; align-items: center; gap: 10px;
+}
+.bar .back { background: none; border: 0; color: inherit; font-size: 22px; padding: 0 6px 0 0; cursor: pointer; }
+.bar .title { flex: 1; min-width: 0; }
+.bar .title b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .title small { display: block; opacity: .75; font-size: 13px; }
+.bar-wrap { position: sticky; top: 0; z-index: 5; }
+.bar-wrap .bar { position: static; }
+.stand { background: var(--bar); color: var(--bar-ink); opacity: .92; font-size: 11.5px; padding: 0 14px 6px;
+  border-top: 1px solid #ffffff14; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prio { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #fff2; white-space: nowrap; }
+.prio.high { background: var(--high); color: #fff; }
+.prio.medium { background: var(--medium); color: #fff; }
+.prio.low { background: var(--low); color: #fff; }
+
+main { flex: 1; padding: 12px 12px 110px; }
+.screen-chat main { padding-bottom: 12px; }
+
+/* list */
+.search { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.list { background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
+.row { display: flex; gap: 10px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.row:first-child { border-top: 0; }
+.row:active { background: var(--chip); }
+.row .main { flex: 1; min-width: 0; }
+.row .main b { display: block; font-weight: 600; }
+.row .main small { color: var(--muted); font-size: 14px; }
+.icon { width: 30px; text-align: center; font-size: 18px; font-weight: 700; }
+.icon.anomaly { color: var(--high); } .icon.check_failed { color: var(--warn); } .icon.normal { color: var(--ok); }
+.empty { color: var(--muted); padding: 14px; text-align: center; }
+
+/* vehicle */
+.section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+.section h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.kv { color: var(--muted); font-size: 14px; }
+.sess { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; align-items: flex-start; }
+.sess:first-of-type { border-top: 0; }
+.sess .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); margin-top: 3px; flex: none; }
+.sess.on .dot { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.sess small { color: var(--muted); font-size: 13px; }
+.up { color: var(--high); font-weight: 600; }
+.cta {
+  position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px);
+  background: linear-gradient(transparent, var(--bg) 30%); display: flex; justify-content: center;
+}
+.btn { border: 0; border-radius: 12px; padding: 13px 16px; font-weight: 600; cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.ghost { background: var(--chip); }
+.btn:disabled { opacity: .5; cursor: default; }
+.cta .btn { width: 100%; max-width: 456px; font-size: 17px; }
+
+/* verdict card */
+.verdict { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--muted); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+.verdict.anomaly { border-left-color: var(--high); } .verdict.normal { border-left-color: var(--ok); }
+.verdict.check_failed, .verdict.unusable { border-left-color: var(--warn); }
+.verdict .head { font-weight: 700; font-size: 17px; }
+.verdict .sub { font-weight: 600; margin-top: 2px; }
+.verdict .num { color: var(--muted); font-size: 12px; }
+.verdict hr { border: 0; border-top: 1px solid var(--line); margin: 9px 0; }
+.verdict .why { font-size: 14px; }
+.verdict .advice { margin-top: 6px; font-weight: 600; }
+.verdict .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.verdict .foreign { margin-top: 6px; font-size: 13px; color: var(--warn); }
+.verdict.collapsed .more { display: none; }
+.verdict .toggle { float: right; font-size: 12px; color: var(--accent); cursor: pointer; }
+
+/* chat */
+.msgs { display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 10px 13px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--user); border-color: transparent; }
+.msg.agent { align-self: flex-start; }
+.msg p { margin: 0 0 8px; } .msg p:last-child { margin-bottom: 0; }
+.msg ul, .msg ol { margin: 0 0 8px; padding-left: 20px; }
+.ref { display: inline-block; font-size: 12.5px; background: var(--chip); border-radius: 6px; padding: 1px 7px; margin: 2px 0; color: var(--accent); white-space: nowrap; }
+.note { align-self: flex-start; color: var(--muted); font-size: 14px; font-style: italic; }
+.status { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; padding: 2px 4px; }
+.spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: s 0.8s linear infinite; }
+@keyframes s { to { transform: rotate(360deg); } }
+.err { align-self: stretch; color: var(--high); font-size: 14px; background: var(--card); border: 1px solid var(--high); border-radius: 10px; padding: 8px 12px; }
+.composer { position: sticky; bottom: 0; background: var(--bg); padding: 8px 12px calc(env(safe-area-inset-bottom) + 8px); border-top: 1px solid var(--line); }
+.quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.quick .chip { white-space: nowrap; }
+.inrow { display: flex; gap: 8px; }
+.inrow textarea { flex: 1; resize: none; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); height: 46px; max-height: 120px; }
+.inrow .btn { padding: 0 16px; }
+
+/* ticket card */
+.ticket { align-self: stretch; background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius); overflow: hidden; }
+.ticket .th { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.ticket .th b { display: block; }
+.ticket .th small { display: block; color: var(--muted); font-size: 13px; }
+.ticket .tb { padding: 8px 14px; }
+.ticket .field { margin: 6px 0 10px; }
+.ticket .field .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.ticket .field .lbl button { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 14px; padding: 0; }
+.ticket textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); min-height: 70px; }
+.ticket ol { margin: 2px 0; padding-left: 20px; }
+.ticket .tf { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.ticket .tf .btn { flex: 1; }
+.ticket .warn { color: var(--warn); font-size: 14px; margin: 6px 0; }
+.ticket .terr { color: var(--high); font-size: 14px; margin: 6px 0; }
+.ticket.sent { border-color: var(--ok); }
+.ticket.sent .done { padding: 12px 14px; font-weight: 700; color: var(--ok); }
+.ticket.cancelled { opacity: .6; border-color: var(--line); }
+.hint { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+"use strict";
+const $app = document.getElementById("app");
+const S = { vehicles: [], q: "", engine: "", stand: null, vehicle: null, session: null, chat: null };
+
+// ---- helpers --------------------------------------------------------------------------------
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dt = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)} ${iso.slice(11,16)}` : "";
+const d = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)}` : "";
+const num = x => x == null ? "—" : x.toFixed(2).replace(".", ",");
+const STATUS = { anomaly: ["▲", "отклонение"], check_failed: ["⚠", "сбой записи"], normal: ["✓", "норма"] };
+const PRIO = { high: "HIGH", medium: "MEDIUM", low: "LOW" };
+function h(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) { let m; try { m = (await r.json()).detail; } catch { m = r.statusText; } const e = new Error(typeof m === "string" ? m : (m && m.message) || r.status); e.status = r.status; e.detail = m; throw e; }
+  return r.json();
+}
+function standLine() {
+  const s = S.stand; if (!s) return "";
+  const mode = s.mode_wired ? s.mode_title : `${s.mode_title} (не подключён — отвечает агент)`;
+  return `<div class="stand">Режим: ${esc(mode)} · модель: ${esc(s.model_title)}</div>`;
+}
+async function loadStand() { try { S.stand = await api("/stand"); } catch { S.stand = null; } }
+function bar(title, sub, { back, right } = {}) {
+  return `<div class="bar-wrap"><header class="bar">${back ? `<button class="back" data-back="${esc(back)}" aria-label="Назад">←</button>` : ""}
+    <div class="title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>${right || ""}</header>${standLine()}</div>`;
+}
+$app.addEventListener("click", e => { const b = e.target.closest("[data-back]"); if (b) location.hash = b.dataset.back; });
+
+// ---- answer text: paragraphs, lists, bold, references as chips --------------------------------
+function refLabel(manual) {
+  if (manual.length <= 24) return manual;
+  return /эксплуатац/i.test(manual) ? "Руководство по эксплуатации" : "Руководство по ремонту";
+}
+function refRegex() {
+  const ms = (S.vehicle?.manuals || []).map(m => m.manual).sort((a, b) => b.length - a.length)
+    .map(m => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!ms.length) return null;
+  return new RegExp(`\\(?\\s*(${ms.join("|")})\\s*[,·]?\\s*(?:с|стр)\\.\\s*(\\d+)((?:\\s*[,и–-]\\s*\\d+)*)\\s*\\)?`, "g");
+}
+function inline(text) {
+  let s = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const re = refRegex();
+  if (re) s = s.replace(re, (_, m, p, more) => ` <span class="ref">${esc(refLabel(m))} · стр. ${p}${more ? esc(more) : ""}</span>`);
+  return s;
+}
+function render(text) {
+  // refs are matched on escaped text; designations contain no escapable characters
+  const blocks = String(text || "").split(/\n\s*\n/);
+  const UL = /^\s*[-•*]\s+/, OL = /^\s*\d+[.)]\s+/;
+  return blocks.map(b => {
+    // runs of list lines become lists, other lines a paragraph, inside any block
+    let out = "", para = [], list = null, items = [];
+    const flushP = () => { if (para.length) out += `<p>${para.map(inline).join("<br>")}</p>`; para = []; };
+    const flushL = () => { if (list) out += `<${list}>` + items.map(x => `<li>${inline(x)}</li>`).join("") + `</${list}>`; list = null; items = []; };
+    for (const l of b.split("\n").filter(l => l.trim())) {
+      const kind = UL.test(l) ? "ul" : OL.test(l) ? "ol" : null;
+      if (kind) { flushP(); if (list !== kind) flushL(); list = kind; items.push(l.replace(kind === "ul" ? UL : OL, "")); }
+      else { flushL(); para.push(l); }
+    }
+    flushP(); flushL(); return out;
+  }).join("");
+}
+
+// ---- screen 1: vehicles ---------------------------------------------------------------------
+async function screenList() {
+  document.body.className = "";
+  if (!S.vehicles.length) S.vehicles = await api("/vehicles");
+  const engines = [...new Set(S.vehicles.map(v => v.engine_model))].sort();
+  $app.innerHTML = bar("Цифровой механик", "автопарк · " + S.vehicles.length + " машин") + `<main>
+    <input class="search" id="q" type="search" placeholder="номер, модель, двигатель" value="${esc(S.q)}" autocomplete="off">
+    <div class="chips" id="eng"><button class="chip ${S.engine ? "" : "on"}" data-e="">Все</button>
+      ${engines.map(e => `<button class="chip ${S.engine === e ? "on" : ""}" data-e="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+    <div class="list" id="list"></div></main>`;
+  const draw = () => {
+    const q = S.q.toLowerCase().replace(/\s+/g, "");
+    const rows = S.vehicles.filter(v => (!S.engine || v.engine_model === S.engine) &&
+      (!q || [v.vehicle_id, v.model, v.make, v.engine_model, v.garage_no].join(" ").toLowerCase().replace(/\s+/g, "").includes(q)));
+    document.getElementById("list").innerHTML = rows.length ? rows.map(v => {
+      const [ic, word] = STATUS[v.last_status] || ["·", v.last_status || "нет проверок"];
+      const code = v.last_status === "anomaly" && v.last_anomaly_type ? " " + v.last_anomaly_type : "";
+      return `<div class="row" data-v="${esc(v.vehicle_id)}"><div class="main"><b>${esc(v.model)} · ${esc(v.vehicle_id)}</b>
+        <small>${esc(v.engine_model)} · ${word}${code} ${d(v.last_checked_at)}</small></div>
+        <div class="icon ${esc(v.last_status)}" aria-label="${word}">${ic}</div></div>`;
+    }).join("") : `<div class="empty">Ничего не нашлось</div>`;
+  };
+  draw();
+  document.getElementById("q").addEventListener("input", e => { S.q = e.target.value; draw(); });
+  document.getElementById("eng").addEventListener("click", e => {
+    const b = e.target.closest("[data-e]"); if (!b) return; S.engine = b.dataset.e; screenList(); });
+  document.getElementById("list").addEventListener("click", e => {
+    const r = e.target.closest("[data-v]"); if (r) location.hash = "#/v/" + encodeURIComponent(r.dataset.v); });
+}
+
+// ---- screen 2: vehicle and its checks -------------------------------------------------------
+async function screenVehicle(id) {
+  document.body.className = "";
+  const v = await api("/vehicles/" + encodeURIComponent(id));
+  if (S.vehicle?.vehicle_id !== v.vehicle_id) S.session = null;
+  S.vehicle = v;
+  S.session = S.session || v.sessions[0]?.session_id;
+  const docs = v.manuals.map(m => esc(m.title.split("—").pop().trim())).join("; ");
+  const sess = v.sessions.map((s, i) => {
+    const [, word] = STATUS[s.status] || ["", s.status];
+    const older = v.sessions.slice(i + 1).find(o => o.anomaly_type && o.anomaly_type === s.anomaly_type);
+    const up = s.status === "anomaly" && older && s.anomaly_score > older.anomaly_score ? ` <span class="up">▲ растёт</span>` : "";
+    const code = s.anomaly_type ? ` ${esc(s.anomaly_type)}` : "";
+    return `<div class="sess ${s.session_id === S.session ? "on" : ""}" data-s="${esc(s.session_id)}"><span class="dot"></span>
+      <div><b>${dt(s.checked_at)}</b> ${word}${code}<br><small>${esc(s.session_id)} · оценка ${num(s.anomaly_score)}${s.status === "anomaly" && s.anomaly_title ? " · " + esc(s.anomaly_title) : ""}</small>${up}</div></div>`;
+  }).join("");
+  const tickets = v.tickets.length ? v.tickets.map(t =>
+    `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)} · ${esc(t.session_id)}</div>`).join("")
+    : `<div class="kv">Заявок по этой машине нет</div>`;
+  $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: "#/" }) + `<main>
+    <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div>
+    <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
+    <div class="section"><h3>Заявки</h3>${tickets}</div></main>
+    <div class="cta"><button class="btn primary" id="go" ${S.session ? "" : "disabled"}>Получить результат диагностики ▶</button></div>`;
+  document.getElementById("sess").addEventListener("click", e => {
+    const r = e.target.closest("[data-s]"); if (!r) return; S.session = r.dataset.s; screenVehicle(id); });
+  document.getElementById("go").addEventListener("click", async e => {
+    e.target.disabled = true;
+    try {
+      await loadStand();
+      const c = await api("/chats", { method: "POST", body: JSON.stringify({ vehicle_id: v.vehicle_id, session_id: S.session }) });
+      S.chat = { id: c.chat_id, vehicle: v, session_id: c.session_id, verdict: null, busy: false, items: [] };
+      location.hash = "#/chat/" + c.chat_id;
+      // The button is a command to the agent: it calls diagnose itself (R-13).
+      send({ action: "diagnose" }, null);
+    } catch (err) { e.target.disabled = false; alert(err.message); }
+  });
+}
+
+// ---- screens 3-5: result card, chat, ticket ------------------------------------------------
+function verdictCard(v, collapsed) {
+  const branch = v.branch;
+  let head, sub = "", nums = "";
+  if (branch === "anomaly") {
+    head = "▲ Отклонение" + (v.signal_quality === "warning" ? " · запись с помехами" : "");
+    sub = v.trust === "unknown" ? `Тип не установлен (предположительно ${esc(v.anomaly_type)})`
+                                : `${esc(v.anomaly_type)} ${esc((v.anomaly_title || "").toLowerCase())}`;
+    const conf = { confident: "высокая", probable: "средняя", unknown: "низкая" }[v.trust] || "—";
+    const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
+    nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)}</span></div>
+            <div>Отличие от нормы: ${diff} <span class="num">${num(v.anomaly_score)}</span></div>`;
+  } else if (branch === "normal") {
+    head = "✓ Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
+  } else {
+    head = "⚠ Сбой записи"; sub = branch === "unusable" ? "Запись непригодна (качество bad)" : "";
+  }
+  const prio = v.priority ? `<div><span class="prio ${esc(v.priority)}">Приоритет ${PRIO[v.priority]}</span></div>` : "";
+  return `<div class="verdict ${esc(branch)} ${collapsed ? "collapsed" : ""}" id="verdict">
+    <span class="toggle" data-toggle>${collapsed ? "подробнее" : "свернуть"}</span>
+    <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}
+    <div class="more">${nums}<hr>${prio}<div class="why">${esc(v.why)}</div>
+    ${v.symptoms && branch === "anomaly" ? `<div class="why" style="margin-top:6px">Признаки: ${esc(v.symptoms)}</div>` : ""}
+    ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
+    ${v.foreign_text_removed ? `<div class="foreign">В ответе ML-сервиса посторонний текст, проигнорирован.</div>` : ""}
+    <div class="meta">${esc(v.session_id)} · модель ${esc(v.model_version || "—")}</div></div></div>`;
+}
+
+function screenChat(id) {
+  const c = S.chat;
+  if (!c || c.id !== id) { location.hash = S.vehicle ? "#/v/" + encodeURIComponent(S.vehicle.vehicle_id) : "#/"; return; }
+  document.body.className = "screen-chat";
+  const v = c.vehicle, prio = c.verdict?.priority;
+  $app.innerHTML = bar(`${v.model} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${c.session_id}`, {
+      back: "#/v/" + encodeURIComponent(v.vehicle_id),
+      right: prio ? `<span class="prio ${esc(prio)}">▲${PRIO[prio]}</span>` : "" }) +
+    `<main><div id="vslot"></div><div class="msgs" id="msgs"></div></main>
+    <div class="composer"><div class="quick" id="quick"></div>
+      <form class="inrow" id="form"><textarea id="text" rows="1" placeholder="вопрос механика…" enterkeyhint="send"></textarea>
+      <button class="btn primary" id="sendb" aria-label="Отправить">▶</button></form></div>`;
+  for (const it of c.items) document.getElementById("msgs").append(it.el);
+  drawVerdict(); drawQuick(); setBusy(c.busy);
+  document.getElementById("vslot").addEventListener("click", e => {
+    if (e.target.closest("[data-toggle]")) { c.collapsed = !c.collapsed; drawVerdict(); } });
+  document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); ask(); });
+  document.getElementById("text").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
+  document.getElementById("quick").addEventListener("click", e => {
+    const b = e.target.closest("[data-q]"); if (b && !c.busy) send({ message: b.dataset.q }, b.dataset.q); });
+  scrollDown();
+}
+function drawVerdict() {
+  const c = S.chat, slot = document.getElementById("vslot");
+  if (slot) slot.innerHTML = c.verdict ? verdictCard(c.verdict, c.collapsed) : "";
+}
+function drawQuick() {
+  const c = S.chat, el = document.getElementById("quick"); if (!el) return;
+  const v = c.verdict, q = [];
+  if (v?.ticket_allowed) q.push("Оформить заявку на дефектовку");
+  if (v?.branch === "anomaly") q.push("Что проверить в первую очередь?", "Можно ли продолжать эксплуатацию?");
+  if (v?.branch === "anomaly" && !v.ticket_allowed) q.push("Почему заявку нельзя оформить?");
+  if (v && (v.branch === "check_failed" || v.branch === "unusable")) q.push("Почему без диагноза?");
+  if (v?.branch === "normal") q.push("Когда следующая проверка?");
+  el.innerHTML = q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
+}
+function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
+function setBusy(b) {
+  const c = S.chat; c.busy = b;
+  const t = document.getElementById("text"), s = document.getElementById("sendb");
+  if (t) t.disabled = b; if (s) s.disabled = b;
+}
+function push(el, kind) {
+  const c = S.chat; c.items.push({ el, kind });
+  const box = document.getElementById("msgs"); if (box) box.append(el);
+  scrollDown(); return el;
+}
+function ask() {
+  const t = document.getElementById("text"), text = t.value.trim();
+  if (!text || S.chat.busy) return; t.value = ""; send({ message: text }, text);
+}
+
+async function stream(url, body, onEvent) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { let m; try { m = (await r.json()).detail; } catch { m = r.statusText; }
+    const e = new Error(typeof m === "string" ? m : (m && m.message) || r.status); e.status = r.status; e.detail = m; throw e; }
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) onEvent(JSON.parse(line)); }
+  }
+  if (buf.trim()) onEvent(JSON.parse(buf));
+}
+
+let statusEl = null;
+function showStatus(text) {
+  if (!statusEl) statusEl = push(h(`<div class="status"><span class="spin"></span><span></span></div>`), "status");
+  statusEl.lastElementChild.textContent = text; scrollDown();
+}
+function clearStatus() {
+  if (!statusEl) return; statusEl.remove();
+  S.chat.items = S.chat.items.filter(i => i.el !== statusEl); statusEl = null;
+}
+function onEvent(ev) {
+  const c = S.chat;
+  switch (ev.type) {
+    case "status": showStatus(ev.text); break;
+    case "note": clearStatus(); push(h(`<div class="note">${esc(ev.text)}</div>`), "note"); break;
+    case "verdict": c.verdict = ev.verdict; c.collapsed = false; drawVerdict(); drawQuick();
+      if (location.hash === "#/chat/" + c.id) screenChat(c.id); break;
+    case "answer": clearStatus(); push(h(`<div class="msg agent">${render(ev.text)}</div>`), "agent");
+      if (c.verdict && c.items.filter(i => i.kind === "agent").length > 1 && !c.collapsed) { c.collapsed = true; drawVerdict(); }
+      break;
+    case "draft": clearStatus(); c.drafts = c.drafts || {}; c.drafts[ev.draft.draft_id] = ticketCard(ev.draft); break;
+    case "ticket": clearStatus(); markSent(ev.ticket); break;
+    case "error": clearStatus(); push(h(`<div class="err">${esc(ev.text)}</div>`), "err"); break;
+  }
+}
+async function send(body, shown) {
+  const c = S.chat; if (c.busy) return;
+  if (shown) push(h(`<div class="msg user">${esc(shown)}</div>`), "user");
+  setBusy(true); showStatus(body.action === "diagnose" ? "передаю агенту: получить результат диагностики…" : "агент думает…");
+  try { await stream(`/chats/${c.id}/messages`, body, onEvent); }
+  catch (e) { clearStatus(); push(h(`<div class="err">${esc(e.message)}</div>`), "err"); }
+  finally { clearStatus(); setBusy(false); }
+}
+
+// ---- screen 5: ticket card (docs/ticket.md) -------------------------------------------------
+function lines(t) { return t.split("\n").map(x => x.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean); }
+function ticketCard(dr) {
+  const c = S.chat, v = c.vehicle, st = { draft: dr, edits: {}, editing: {} };
+  const el = h(`<div class="ticket" data-draft="${esc(dr.draft_id)}"></div>`);
+  st.el = el;
+  const field = (key, label, html, editable) => `<div class="field"><div class="lbl"><span>${label}</span>
+      ${editable ? `<button data-edit="${key}" aria-label="Изменить">${st.editing[key] ? "готово" : "✎"}</button>` : ""}</div>${html}</div>`;
+  const val = k => st.edits[k] ?? dr[k];
+  const draw = () => {
+    if (st.sent) {
+      el.className = "ticket sent";
+      el.innerHTML = `<div class="done">✓ Заявка ${esc(st.sent.ticket_id)} · ${dt(st.sent.created_at)}</div>`; return;
+    }
+    if (st.cancelled) { el.className = "ticket cancelled"; el.innerHTML = `<div class="th"><b>Черновик ${esc(dr.draft_id)} отменён</b></div>`; return; }
+    const ops = val("operations"), parts = val("spare_parts");
+    const existing = dr.existing_tickets || [];
+    const dup = st.dup || (existing.length ? existing : null);
+    el.innerHTML = `<div class="th"><b>Заявка на дефектовку · черновик</b>
+        <small>${esc(v.model)} · ${esc(v.engine_model)} · ${esc(v.vehicle_id)}</small>
+        <small>Проверка ${esc(dr.session_id)} · ${esc(dr.anomaly_type)}</small>
+        <div style="margin-top:6px"><span class="prio ${esc(dr.urgency)}">▲ Приоритет: ${PRIO[dr.urgency] || esc(dr.urgency)}</span></div>
+        <small style="margin-top:4px">${esc(dr.why || "")}</small></div>
+      <div class="tb">
+        ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
+        ${field("operations", "Работы", st.editing.operations ? `<textarea data-f="operations">${esc(ops.join("\n"))}</textarea><div class="hint">одна работа — одна строка</div>` : `<ol>${ops.map(o => `<li>${esc(o)}</li>`).join("")}</ol>`, true)}
+        ${field("spare_parts", "Запчасти", st.editing.spare_parts ? `<textarea data-f="spare_parts">${esc(parts.join("\n"))}</textarea><div class="hint">одна деталь — одна строка; можно пусто</div>` : (parts.length ? `<ol>${parts.map(o => `<li>${esc(o)}</li>`).join("")}</ol>` : "<div>—</div>"), true)}
+        ${field("references", "Источники", dr.references.map(r => `<div><span class="ref">${esc(refLabel(r.manual))} · стр. ${r.pdf_page}</span></div>`).join(""), false)}
+        ${dup ? `<div class="warn">Заявка ${esc(dup[0].ticket_id)} уже создана по этой проверке (${dt(dup[0].created_at)}).</div>` : ""}
+        ${st.error ? `<div class="terr">${esc(st.error)}</div>` : ""}
+      </div>
+      <div class="tf"><button class="btn ghost" data-act="cancel" ${st.busy ? "disabled" : ""}>Отменить</button>
+        <button class="btn primary" data-act="${dup ? "again" : "send"}" ${st.busy ? "disabled" : ""}>${dup ? "Создать ещё одну" : "Отправить ▶"}</button></div>`;
+  };
+  el.addEventListener("input", e => {
+    const f = e.target.dataset.f; if (!f) return;
+    st.edits[f] = f === "conclusion" ? e.target.value : lines(e.target.value);
+  });
+  el.addEventListener("click", async e => {
+    const ed = e.target.closest("[data-edit]");
+    if (ed) { const k = ed.dataset.edit; st.editing[k] = !st.editing[k]; draw(); return; }
+    const a = e.target.closest("[data-act]"); if (!a || st.busy) return;
+    if (a.dataset.act === "cancel") { st.cancelled = true; draw(); return; }
+    if (c.busy) return;
+    st.busy = true; st.error = null; draw();
+    const edits = Object.keys(st.edits).length ? st.edits : null;
+    setBusy(true); showStatus("подтверждение механика передано агенту…");
+    try {
+      await stream(`/chats/${c.id}/drafts/${dr.draft_id}/confirm`, { edits, again: a.dataset.act === "again" }, onEvent);
+    } catch (err) {
+      if (err.status === 409 && err.detail?.tickets) st.dup = err.detail.tickets;
+      else st.error = err.message;
+    } finally { clearStatus(); setBusy(false); st.busy = false; if (!st.sent) draw(); }
+  });
+  st.markSent = t => { st.sent = t; draw(); };
+  draw(); push(el, "ticket");
+  return st;
+}
+function markSent(t) {
+  const st = S.chat.drafts?.[t.draft_id];
+  if (st) st.markSent(t); else push(h(`<div class="ticket sent"><div class="done">✓ Заявка ${esc(t.ticket_id)} · ${dt(t.created_at)}</div></div>`), "ticket");
+}
+
+// ---- routing --------------------------------------------------------------------------------
+async function route() {
+  const hsh = location.hash || "#/";
+  try {
+    if (hsh.startsWith("#/v/")) await screenVehicle(decodeURIComponent(hsh.slice(4)));
+    else if (hsh.startsWith("#/chat/")) screenChat(hsh.slice(7));
+    else await screenList();
+  } catch (e) { $app.innerHTML = bar("Цифровой механик", "") + `<main><div class="err">${esc(e.message)}</div></main>`; }
+  if (!hsh.startsWith("#/chat/")) window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", route);
+loadStand().then(route);
+</script>
+</body>
+</html>
