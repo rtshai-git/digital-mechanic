@@ -146,6 +146,21 @@ main { flex: 1; padding: 12px 12px 110px; }
 <div class="app" id="app"></div>
 <script>
 "use strict";
+// Breadcrumbs survive a crash-reload of the tab (sessionStorage) and are sent to the server.
+const CRUMBS = "dm-crumbs";
+function crumb(x) {
+  try { const a = JSON.parse(sessionStorage.getItem(CRUMBS) || "[]"); a.push([Date.now() % 1e7, String(x).slice(0, 160)]);
+        sessionStorage.setItem(CRUMBS, JSON.stringify(a.slice(-60))); } catch {}
+}
+(function flushCrumbs() {
+  let a; try { a = sessionStorage.getItem(CRUMBS); sessionStorage.removeItem(CRUMBS); } catch {}
+  if (a && a !== "[]") fetch("/client-log", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "previous-page", ua: navigator.userAgent, crumbs: JSON.parse(a) }) }).catch(() => {});
+})();
+window.addEventListener("error", e => crumb("error: " + e.message + " @" + e.lineno + ":" + e.colno));
+window.addEventListener("unhandledrejection", e => crumb("rejection: " + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+window.addEventListener("pagehide", e => crumb("pagehide persisted=" + e.persisted));
+crumb("load " + location.hash);
 const $app = document.getElementById("app");
 const S = { vehicles: [], q: "", engine: "", stand: null, vehicle: null, session: null, chat: null };
 
@@ -266,7 +281,7 @@ async function screenVehicle(id) {
   document.getElementById("sess").addEventListener("click", e => {
     const r = e.target.closest("[data-s]"); if (!r) return; S.session = r.dataset.s; screenVehicle(id); });
   document.getElementById("go").addEventListener("click", async e => {
-    e.target.disabled = true;
+    e.target.disabled = true; crumb("go " + v.vehicle_id + " " + S.session);
     try {
       await loadStand();
       const c = await api("/chats", { method: "POST", body: JSON.stringify({ vehicle_id: v.vehicle_id, session_id: S.session }) });
@@ -306,9 +321,43 @@ function verdictCard(v, collapsed) {
     <div class="meta">${esc(v.session_id)} · модель ${esc(v.model_version || "—")}</div></div></div>`;
 }
 
-function screenChat(id) {
-  const c = S.chat;
-  if (!c || c.id !== id) { location.hash = S.vehicle ? "#/v/" + encodeURIComponent(S.vehicle.vehicle_id) : "#/"; return; }
+// The tab may be reloaded at any moment (Chrome on iOS does it on its own): the chat is
+// rebuilt from the server, and a turn still running there is waited for.
+async function restoreChat(id) {
+  crumb("restore " + id);
+  let t;
+  try { t = await api("/chats/" + encodeURIComponent(id)); }
+  catch (e) { location.hash = S.vehicle ? "#/v/" + encodeURIComponent(S.vehicle.vehicle_id) : "#/"; return null; }
+  if (S.vehicle?.vehicle_id !== t.vehicle_id) S.vehicle = await api("/vehicles/" + encodeURIComponent(t.vehicle_id));
+  S.session = t.session_id;
+  const c = S.chat = { id: t.chat_id, vehicle: S.vehicle, session_id: t.session_id, verdict: t.verdict, busy: false,
+                       items: [], drafts: {}, collapsed: !!t.verdict && t.messages.some(m => m.role === "assistant") };
+  const pending = [...t.drafts].sort((a, b) => a.shown_at - b.shown_at);
+  let turn = 0;
+  const place = upto => { while (pending.length && pending[0].shown_at <= upto) {
+    const d = pending.shift(), st = ticketCard(d.draft); c.drafts[d.draft.draft_id] = st; if (d.ticket) st.markSent(d.ticket); } };
+  for (const m of t.messages) {
+    place(turn);
+    if (m.role === "assistant") push(h(`<div class="msg agent">${render(m.text)}</div>`), "agent");
+    else { turn++; if (m.role === "user") push(h(`<div class="msg user">${esc(m.text)}</div>`), "user"); }
+  }
+  place(Infinity);
+  if (t.running) waitRunning(c);
+  return c;
+}
+async function waitRunning(c) {
+  c.busy = true; showStatus("агент ещё отвечает…");
+  for (;;) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (S.chat !== c) return;
+    let t; try { t = await api("/chats/" + encodeURIComponent(c.id)); } catch { continue; }
+    if (!t.running) { S.chat = null; statusEl = null; screenChat(c.id); return; }
+  }
+}
+
+async function screenChat(id) {
+  let c = S.chat;
+  if (!c || c.id !== id) { c = await restoreChat(id); if (!c) return; }
   document.body.className = "screen-chat";
   const v = c.vehicle, prio = c.verdict?.priority;
   $app.innerHTML = bar(`${v.model} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${c.session_id}`, {
@@ -363,6 +412,7 @@ async function stream(url, body, onEvent) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) { let m; try { m = (await r.json()).detail; } catch { m = r.statusText; }
     const e = new Error(typeof m === "string" ? m : (m && m.message) || r.status); e.status = r.status; e.detail = m; throw e; }
+  crumb("stream open " + r.status);
   const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
   for (;;) {
     const { value, done } = await reader.read(); if (done) break;
@@ -383,6 +433,7 @@ function clearStatus() {
 }
 function onEvent(ev) {
   const c = S.chat;
+  crumb("ev " + ev.type);
   switch (ev.type) {
     case "status": showStatus(ev.text); break;
     case "note": clearStatus(); push(h(`<div class="note">${esc(ev.text)}</div>`), "note"); break;
@@ -471,9 +522,10 @@ function markSent(t) {
 // ---- routing --------------------------------------------------------------------------------
 async function route() {
   const hsh = location.hash || "#/";
+  crumb("route " + hsh);
   try {
     if (hsh.startsWith("#/v/")) await screenVehicle(decodeURIComponent(hsh.slice(4)));
-    else if (hsh.startsWith("#/chat/")) screenChat(hsh.slice(7));
+    else if (hsh.startsWith("#/chat/")) await screenChat(hsh.slice(7));
     else await screenList();
   } catch (e) { $app.innerHTML = bar("Цифровой механик", "") + `<main><div class="err">${esc(e.message)}</div></main>`; }
   if (!hsh.startsWith("#/chat/")) window.scrollTo(0, 0);

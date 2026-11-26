@@ -77,3 +77,49 @@ def test_restart_takes_deployment_settings(tmp_path, monkeypatch):
     app_module, c = _app(tmp_path, monkeypatch)                # same store, new process
     s = c.get("/stand").json()
     assert s["mode"] == "agent" and s["model"] == "claude-sonnet-5-5" and s["source"] == "env"
+
+
+def test_chat_restores_after_reload_and_turn_survives_disconnect(tmp_path, monkeypatch):
+    """Chrome on iOS reloads the tab on its own: the turn finishes, GET /chats/{id} rebuilds it."""
+    from pathlib import Path
+    from mechanic.config import _find_vehicles
+    vehicles = _find_vehicles(Path("data"))
+    if not (vehicles.is_file() and Path("data/index/index.sqlite").is_file()):
+        pytest.skip("data not present")
+    import asyncio
+    from mechanic.agent import Agent
+    from mechanic.fleet import Fleet
+    from mechanic.llm import Adapter, Step
+    from mechanic.search import Searcher
+    from mechanic.store import Store
+
+    class Slow(Adapter):
+        def user(self, text):
+            return {"role": "user", "content": text}
+
+        def tool_results(self, results):
+            return []
+
+        async def step(self, system, history, tools):
+            await asyncio.sleep(0.3)
+            return Step("Ответ без чисел.", [], {"role": "assistant", "content": "x"}, "end", {})
+
+    app_module, _ = _app(tmp_path, monkeypatch)
+    c = TestClient(app_module.app).__enter__()      # one event loop for all requests, like uvicorn
+    ag = Agent(Slow(), Fleet(vehicles), Searcher(Path("data/index"), use_vectors=False),
+               "http://127.0.0.1:9", "http://127.0.0.1:9", Store(tmp_path / "chat.sqlite"))
+    monkeypatch.setattr(app_module, "agent", lambda: ag)
+    chat_id = c.post("/chats", json={"vehicle_id": "B418HK98", "session_id": "S-0009"}).json()["chat_id"]
+
+    with c.stream("POST", f"/chats/{chat_id}/messages", json={"action": "diagnose"}) as r:
+        assert r.status_code == 200                 # the page goes away without reading the answer
+    for _ in range(50):
+        t = c.get(f"/chats/{chat_id}").json()
+        if not t["running"]:
+            break
+        import time
+        time.sleep(0.1)
+    assert [m["role"] for m in t["messages"]] == ["command", "assistant"]
+    assert t["messages"][1]["text"] == "Ответ без чисел."
+    assert c.get("/chats/C-9999").status_code == 404
+    c.__exit__(None, None, None)

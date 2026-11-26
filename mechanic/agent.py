@@ -99,6 +99,7 @@ class Chat:
     user_turns: int = 0
     usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
     log: list = field(default_factory=list)
+    running: bool = False                           # a turn is in progress (see app._detached)
 
 
 class Agent:
@@ -114,6 +115,21 @@ class Agent:
         # Numbers continue after a restart: the store keeps earlier chats and drafts.
         self._ids = itertools.count(self.store.last_number("chats", "C-") + 1)
         self._drafts = itertools.count(self.store.last_number("drafts", "D-") + 1)
+
+    def transcript(self, chat: Chat) -> dict:
+        """Everything the page needs to rebuild the chat after a reload of the tab."""
+        sent = {t["draft_id"]: t for t in self.store.tickets(chat.vehicle.vehicle_id, chat.session_id)}
+        existing = self.store.tickets(chat.vehicle.vehicle_id, chat.session_id)
+        drafts = []
+        for d in chat.drafts.values():
+            card = {"draft_id": d.id, **d.ticket, "why": chat.verdict.why if chat.verdict else "",
+                    "existing_tickets": [t for t in existing if t["draft_id"] != d.id and not d.ticket_id]}
+            drafts.append({"draft": card, "shown_at": d.shown_at, "status": d.status,
+                           "ticket": sent.get(d.id)})
+        return {"chat_id": chat.id, "vehicle_id": chat.vehicle.vehicle_id, "session_id": chat.session_id,
+                "engine_model": chat.vehicle.engine_model,
+                "verdict": chat.verdict.as_dict() if chat.verdict else None,
+                "messages": self.store.messages(chat.id), "drafts": drafts, "running": chat.running}
 
     def use_adapter(self, adapter: Adapter) -> None:
         """The stand's model changed on /admin (R-16): new turns go to the new model."""
@@ -158,7 +174,7 @@ class Agent:
 
     # -- the loop --------------------------------------------------------------------------
 
-    async def send(self, chat: Chat, text: str) -> AsyncIterator[dict]:
+    async def send(self, chat: Chat, text: str, role: str = "user") -> AsyncIterator[dict]:
         """Run one user turn; yields events for the page: status, verdict, draft, ticket, answer.
 
         The final answer passes the number check (mechanic/numcheck.py) before the mechanic
@@ -166,7 +182,8 @@ class Agent:
         """
         chat.user_turns += 1
         self._maybe_confirm_by_words(chat, text)
-        self.store.add_message(chat.id, "user", text)
+        # role "command": a button pressed, not words the mechanic typed (not shown on restore)
+        self.store.add_message(chat.id, role, text)
         chat.history.append(self.llm.user(text))
         final = None
         async for ev in self._loop(chat):

@@ -166,9 +166,37 @@ class DraftConfirm(BaseModel):
     again: bool = False            # «Создать ещё одну»: this check already has a ticket
 
 
-def _ndjson(events):
+_turns: set = set()
+
+
+def _detached(chat, events):
+    """Stream the agent's turn, but run it to the end even if the page goes away.
+
+    A phone browser may drop the connection mid-answer (Chrome on iOS reloads the tab on
+    its own): the turn still finishes, the draft and the answer land in the chat, and the
+    reloaded page picks them up from GET /chats/{id}.
+    """
+    if chat.running:
+        raise HTTPException(409, "агент ещё отвечает на предыдущее сообщение")
+    chat.running = True
+    q: asyncio.Queue = asyncio.Queue()
+
+    async def run():
+        try:
+            async for ev in events:
+                q.put_nowait(ev)
+        except Exception as e:                       # noqa: BLE001 — reported to the page, not lost
+            q.put_nowait({"type": "error", "text": f"Сбой агента: {type(e).__name__}. Повторите сообщение."})
+        finally:
+            chat.running = False
+            q.put_nowait(None)
+
+    task = asyncio.create_task(run())
+    _turns.add(task)
+    task.add_done_callback(_turns.discard)
+
     async def gen():
-        async for ev in events:
+        while (ev := await q.get()) is not None:
             yield json.dumps(ev, ensure_ascii=False) + "\n"
     return StreamingResponse(gen(), media_type="application/x-ndjson")
 
@@ -201,7 +229,14 @@ async def chat_message(chat_id: str, body: ChatMessage):
         text = body.message.strip()[:2000]
     else:
         raise HTTPException(422, "нужно сообщение или action")
-    return _ndjson(agent().send(chat, text))
+    return _detached(chat, agent().send(chat, text, "command" if body.action else "user"))
+
+
+@app.get("/chats/{chat_id}")
+def get_chat(chat_id: str):
+    """The chat as it stands: verdict, messages, drafts and tickets — the page restores itself
+    from it after the tab is reloaded (Chrome on iOS reloads it on its own)."""
+    return agent().transcript(_chat(chat_id))
 
 
 @app.post("/chats/{chat_id}/drafts/{draft_id}/confirm")
@@ -209,6 +244,8 @@ async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
     """The mechanic pressed «Отправить»: the draft is confirmed, the agent then submits it."""
     from .tickets import DuplicateTicket, TicketError
     chat = _chat(chat_id)
+    if chat.running:
+        raise HTTPException(409, "агент ещё отвечает на предыдущее сообщение")
     try:
         agent().confirm(chat, draft_id, body.edits, body.again)
     except KeyError as e:
@@ -218,7 +255,7 @@ async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
                                   "tickets": e.existing}) from e
     except TicketError as e:
         raise HTTPException(422, str(e)) from e
-    return _ndjson(agent().send(chat, f"Механик нажал «Отправить» под черновиком {draft_id}."))
+    return _detached(chat, agent().send(chat, f"Механик нажал «Отправить» под черновиком {draft_id}.", "command"))
 
 
 # --- the page and the admin page (R-16) ---------------------------------------------------------
@@ -226,6 +263,15 @@ async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
 @app.get("/", include_in_schema=False)
 def page():
     return FileResponse(WEB / "index.html", media_type="text/html; charset=utf-8")
+
+
+@app.post("/client-log", include_in_schema=False)
+async def client_log(request: Request):
+    """Breadcrumbs of a page that crashed or reloaded on a phone: into the service log, capped."""
+    import logging
+    body = (await request.body())[:8000].decode("utf-8", "replace")
+    logging.getLogger("uvicorn.error").warning("client-log %s", body)
+    return {"ok": True}
 
 
 ADMIN_COOKIE = "dm_admin"
