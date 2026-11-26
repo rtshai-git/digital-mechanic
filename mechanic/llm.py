@@ -50,6 +50,11 @@ class Adapter:
     provider = ""
 
     def user(self, text: str) -> Any: ...
+
+    def assistant_text(self, text: str) -> Any:
+        """A plain assistant turn: rebuilding a chat's history from its stored transcript (#11)."""
+        return {"role": "assistant", "content": text}
+
     def tool_results(self, results: list[tuple[str, str, bool]]) -> list[Any]: ...
     async def step(self, system: str, history: list, tools: list[ToolSpec]) -> Step: ...
 

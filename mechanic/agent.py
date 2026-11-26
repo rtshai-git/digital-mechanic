@@ -137,6 +137,44 @@ class Agent:
 
     # -- chats -----------------------------------------------------------------------------
 
+    def get_chat(self, chat_id: str) -> Chat | None:
+        """The chat from memory, or rebuilt from the store after a restart of the service (#11).
+
+        Tool calls and their results are not stored, so the model's history is the transcript as
+        plain turns; the verdict, drafts and the pages cited in drafts come back as they were."""
+        chat = self.chats.get(chat_id)
+        if chat is not None:
+            return chat
+        row = self.store.chat(chat_id)
+        v = row and self.fleet.get(row["vehicle_id"])
+        if not v:
+            return None
+        chat = Chat(chat_id, v, row["session_id"])
+        if row["verdict"]:
+            chat.verdict = Verdict(**row["verdict"])
+        msgs = self.store.messages(chat_id)
+        turns: list[list] = []                     # [role, text], merged so that roles alternate
+        for m in msgs:
+            role = "assistant" if m["role"] == "assistant" else "user"
+            if turns and turns[-1][0] == role:
+                turns[-1][1] += "\n\n" + m["text"]
+            else:
+                turns.append([role, m["text"]])
+        if turns and turns[-1][0] == "user":       # the turn was cut by the restart
+            turns.append(["assistant", "(ответ прерван перезапуском сервиса)"])
+        chat.history = [self.llm.user(t) if r == "user" else self.llm.assistant_text(t) for r, t in turns]
+        chat.user_turns = sum(1 for m in msgs if m["role"] != "assistant")
+        for r in self.store.drafts(chat_id):
+            shown = r["shown_at"]
+            if shown is None:                      # drafts saved before #11: the turns up to its creation
+                shown = sum(1 for m in msgs if m["role"] != "assistant" and m["created_at"] <= r["created_at"])
+            d = Draft(r["id"], r["body"], shown, confirmed=r["status"] in ("confirmed", "sent"),
+                      ticket_id=r["ticket_id"])
+            chat.drafts[d.id] = d
+            chat.seen.update((x["doc"], x["pdf_page"]) for x in r["body"].get("references", []) if "doc" in x)
+        self.chats[chat_id] = chat
+        return chat
+
     def open_chat(self, vehicle_id: str, session_id: str | None = None) -> Chat:
         v = self.fleet.get(vehicle_id)
         if v is None:
@@ -296,6 +334,7 @@ class Agent:
             return f"ML-сервис не дал результат: {e}", True, [{"type": "error", "text": str(e)}]
         v = evaluate(result, chat.vehicle.engine_model, chat.vehicle.history_until(chat.session_id))
         chat.verdict = v
+        self.store.set_verdict(chat.id, v.as_dict())
         payload = {k: getattr(v, k) for k in (
             "branch", "anomaly_type", "anomaly_title", "anomaly_score", "confidence", "signal_quality",
             "trust", "fault_class", "priority", "why", "advice", "recheck_early", "instruction",
@@ -392,7 +431,7 @@ class Agent:
             return str(e), True, []
         d = Draft(f"D-{next(self._drafts):04d}", ticket, chat.user_turns)
         chat.drafts[d.id] = d
-        self.store.save_draft(d.id, chat.id, ticket, d.status)
+        self.store.save_draft(d.id, chat.id, ticket, d.status, d.shown_at)
         existing = self.store.tickets(chat.vehicle.vehicle_id, chat.session_id)
         card = {"draft_id": d.id, **ticket, "why": v.why, "existing_tickets": existing}
         result = {"draft_id": d.id, "status": "черновик показан механику, ждёт подтверждения"}

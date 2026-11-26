@@ -282,7 +282,7 @@ def _detached(chat, events):
 
 
 def _chat(chat_id: str):
-    chat = agent().chats.get(chat_id)
+    chat = agent().get_chat(chat_id)
     if chat is None:
         raise HTTPException(404, "чат не найден")
     return chat

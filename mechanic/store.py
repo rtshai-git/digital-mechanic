@@ -50,6 +50,12 @@ class Store:
         self._lock = threading.Lock()
         with self._lock:
             self._db.executescript(SCHEMA)
+            # Columns added after the first stands went up (#11): the chat must survive a restart.
+            for table, col, decl in (("chats", "verdict", "TEXT"), ("drafts", "shown_at", "INTEGER")):
+                cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+                if col not in cols:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+            self._db.commit()
 
     def _x(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock, self._db:
@@ -81,7 +87,28 @@ class Store:
     # -- chats and messages -------------------------------------------------------------------
 
     def add_chat(self, chat_id: str, vehicle_id: str, session_id: str) -> None:
-        self._x("INSERT INTO chats VALUES (?, ?, ?, ?)", (chat_id, vehicle_id, session_id, now()))
+        self._x("INSERT INTO chats (id, vehicle_id, session_id, created_at) VALUES (?, ?, ?, ?)",
+                (chat_id, vehicle_id, session_id, now()))
+
+    def set_verdict(self, chat_id: str, verdict: dict) -> None:
+        self._x("UPDATE chats SET verdict = ? WHERE id = ?", (json.dumps(verdict, ensure_ascii=False), chat_id))
+
+    def chat(self, chat_id: str) -> dict | None:
+        rows = self._all("SELECT * FROM chats WHERE id = ?", (chat_id,))
+        if not rows:
+            return None
+        r = rows[0]
+        r["verdict"] = json.loads(r["verdict"]) if r.get("verdict") else None
+        return r
+
+    def drafts(self, chat_id: str) -> list[dict]:
+        """Drafts of a chat in creation order, with the ticket each became, if any."""
+        out = []
+        for r in self._all("SELECT d.*, t.ticket_id FROM drafts d LEFT JOIN tickets t ON t.draft_id = d.id "
+                           "WHERE d.chat_id = ? ORDER BY d.id", (chat_id,)):
+            r["body"] = json.loads(r["body"])
+            out.append(r)
+        return out
 
     def add_message(self, chat_id: str, role: str, text: str) -> None:
         self._x("INSERT INTO messages (chat_id, role, text, created_at) VALUES (?, ?, ?, ?)",
@@ -92,12 +119,13 @@ class Store:
 
     # -- drafts -------------------------------------------------------------------------------
 
-    def save_draft(self, draft_id: str, chat_id: str, body: dict, status: str) -> None:
+    def save_draft(self, draft_id: str, chat_id: str, body: dict, status: str, shown_at: int | None = None) -> None:
         t = now()
-        self._x("INSERT INTO drafts VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+        self._x("INSERT INTO drafts (id, chat_id, vehicle_id, session_id, body, status, created_at, updated_at, "
+                "shown_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
                 "body = excluded.body, status = excluded.status, updated_at = excluded.updated_at",
                 (draft_id, chat_id, body["vehicle_id"], body["session_id"],
-                 json.dumps(body, ensure_ascii=False), status, t, t))
+                 json.dumps(body, ensure_ascii=False), status, t, t, shown_at))
 
     # -- tickets ------------------------------------------------------------------------------
 
