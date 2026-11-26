@@ -56,7 +56,7 @@ def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
     r = c.post("/admin/state", json={"mode": "pipeline", "model": "claude-opus-5-5"})
     assert r.status_code == 200
     s = c.get("/stand").json()                                  # any viewer, no cookie needed
-    assert s["mode"] == "pipeline" and s["mode_wired"] is False and s["model"] == "claude-opus-5-5"
+    assert s["mode"] == "pipeline" and s["mode_wired"] is True and s["model"] == "claude-opus-5-5"
     assert s["source"] == "admin"
     assert app_module.store().settings()["llm"]["value"] == "anthropic:claude-opus-5-5"
     for bad in ({"model": "gpt-5"}, {"model": "gemini-3.8-flash"}, {"mode": "auto"}):
@@ -66,9 +66,12 @@ def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
 def test_agent_follows_the_stand_model(tmp_path, monkeypatch):
     pytest.importorskip("anthropic")
     app_module, c = _app(tmp_path, monkeypatch)
-    monkeypatch.setattr(app_module, "_agent", lambda: type("A", (), {"use_adapter": lambda self, a: setattr(self, "llm", a)})())
-    app_module.stand().choose(model="claude-opus-5-5")
-    assert app_module.agent().llm.model == "claude-opus-5-5"
+    fake = type("A", (), {"use_adapter": lambda self, a: setattr(self, "llm", a),
+                          "use_mode": lambda self, m: setattr(self, "mode", m)})()
+    monkeypatch.setattr(app_module, "_agent", lambda: fake)
+    app_module.stand().choose(model="claude-opus-5-5", mode="pipeline")
+    a = app_module.agent()
+    assert a.llm.model == "claude-opus-5-5" and a.mode == "pipeline"
 
 
 def test_restart_takes_deployment_settings(tmp_path, monkeypatch):

@@ -19,8 +19,8 @@ MODELS = [
     {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5"},
     {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5"},
 ]
-# Not wired yet: the pipeline mode arrives in S11a; until then the choice is only stored.
-NOT_WIRED = {"pipeline"}
+# Modes stored but not yet answering (none since S11a: pipeline is wired).
+NOT_WIRED: set[str] = set()
 
 
 def model_title(provider: str, model: str) -> str:

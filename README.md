@@ -42,8 +42,22 @@ pytest -q                            # без сети и без ключа мо
 
 `.env` в корне читается сам. Модель задаётся `LLM_PROVIDER` (`anthropic` | `gemini` |
 `openai` — любой OpenAI-совместимый API: OpenRouter, vLLM, Ollama), `LLM_MODEL`,
-`LLM_BASE_URL`, `LLM_API_KEY`; режим — `AGENT_MODE`. Все настройки — в
-[.env.example](.env.example).
+`LLM_BASE_URL`, `LLM_API_KEY`. Все настройки — в [.env.example](.env.example).
+
+### Два режима
+
+`AGENT_MODE=agent` (по умолчанию) — модель сама выбирает инструменты: результат проверки,
+поиск, страница, ссылка, справка по неисправности, история, черновик и отправка заявки.
+`AGENT_MODE=pipeline` — шаги ведёт код (кнопка → ML → правила → поиск), модель пишет один
+ответ по найденным страницам, заявка собирается по шаблону без модели. Проверка чисел и
+фильтр по двигателю — в обоих. На стенде режим и модель переключаются на `/admin`.
+Сравнение на тест-наборе и сценариях — [docs/evaluation.md](docs/evaluation.md#два-режима-агент-и-pipeline).
+
+```bash
+python scripts/evaluate.py agent              # тест-набор, агент (обычные запросы)
+python scripts/evaluate.py pipeline --batch   # тест-набор, pipeline пакетом (−50 %)
+python scripts/scenarios.py --mode pipeline   # сценарии С1–С3 с разбивкой по шагам
+```
 
 ### Заглушки заказчика
 

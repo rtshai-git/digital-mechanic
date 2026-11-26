@@ -74,3 +74,11 @@ def test_designations_and_table_items_are_not_norms():
             "шатун 409051.1004045-00.\n- 11.3: зазор не отрегулирован.")
     assert claims(text) == []
     assert [c.text for c in claims("Пункт 4) зазор 0,30-0,40 мм; давление 4,6 кгс/см2.")] == ["0,30-0,40", "4,6"]
+
+
+def test_table_item_at_list_line_start_is_not_a_number():
+    """#14: «- 11.9 Изношены …» — a row number of the fault table, not a norm."""
+    from mechanic.numcheck import claims
+    got = claims("Причины:\n- 11.9 Изношены вкладыши (536.3902150 РЭ, стр. 214).\n11.10 Разрушен шатун.\n"
+                 "Зазор 0,25 мм.")
+    assert [c.text for c in got] == ["0,25"]

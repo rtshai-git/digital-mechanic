@@ -218,10 +218,11 @@ def _agent():
 
 
 def agent():
-    """The agent on the stand's current model: a switch on /admin applies to the next turn."""
+    """The agent on the stand's current mode and model: a switch on /admin applies to the next turn."""
     a = _agent()
     s = stand().state()
     a.use_adapter(_adapter(s.provider, s.model))
+    a.use_mode(s.mode)
     return a
 
 

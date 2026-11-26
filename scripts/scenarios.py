@@ -1,20 +1,30 @@
 """Run the defence scenarios against the agent end to end (real model, real mocks).
 
-    python scripts/scenarios.py            # С1-С3 of TZ v6
-    python scripts/scenarios.py injection  # the three checks with foreign text
+    python scripts/scenarios.py                       # С1-С3 of TZ v6, agent mode
+    python scripts/scenarios.py --mode pipeline s1    # the same in pipeline mode (R-15)
+    python scripts/scenarios.py injection             # the three checks with foreign text
 
-Costs model tokens: run deliberately. Prints events and token usage.
+Costs model tokens: run deliberately. Prints events, then each scenario step by step: every
+model call (what it chose, tokens, cost at the standard price) and every tool call (by the
+model or by code). Writes eval/results/<time>-scenarios-<mode>-<model>.json for docs/cost.md.
 """
 import asyncio
+import importlib.util
 import json
 import sys
 import time
+from pathlib import Path
 
 from mechanic.agent import Agent
 from mechanic.config import load_settings
 from mechanic.fleet import Fleet
 from mechanic.llm import make_adapter
 from mechanic.search import Searcher
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("evaluate", ROOT / "scripts" / "evaluate.py")
+evaluate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(evaluate)
 
 SCENARIOS = {
     "s1": ("B418HK98", "S-0009", ["@diagnose", "Да, оформи заявку на дефектовку", "да, отправляй"]),
@@ -27,14 +37,17 @@ SCENARIOS = {
 }
 
 
-async def run(agent, vid, sid, turns):
+async def run(agent, vid, sid, turns, model):
     chat = agent.open_chat(vid, sid)
     print(f"\n######## {vid} {sid} ({chat.vehicle.engine_model})")
+    timeline = []
     for t in turns:
         text = f"Получи результат проверки {sid} и объясни его." if t == "@diagnose" else t
         print(f"\n>>> {text}")
         t0 = time.time()
-        async for ev in agent.send(chat, text):
+        mark = len(chat.log)
+        role = "command" if t == "@diagnose" else "user"
+        async for ev in agent.send(chat, text, role):
             if ev["type"] == "verdict":
                 v = ev["verdict"]
                 print(f"  [verdict] {v['branch']} {v['anomaly_type']} {v['priority']} | {v['why']}")
@@ -44,22 +57,51 @@ async def run(agent, vid, sid, turns):
                 print(f"  [{ev['type']}]", ev.get("text") or json.dumps(ev.get("ticket"), ensure_ascii=False))
             elif ev["type"] == "answer":
                 print(f"<<< ({time.time() - t0:.0f} s) numcheck={ev.get('numcheck')}\n{ev['text']}")
-    print("usage:", chat.usage)
-    return chat.usage
+        steps = []
+        for e in chat.log[mark:]:
+            if "llm" in e:
+                steps.append({"step": f"model: {', '.join(e['chose'])}", "phase": e["llm"], "usage": e["usage"],
+                              "usd": evaluate.cost(e["usage"], model), "seconds": e["seconds"]})
+            elif "tool" in e:
+                steps.append({"step": f"{e['tool']} ({e.get('by', 'model')})", "usd": 0,
+                              **({"embedding": "local"} if e["tool"] == "search_manual" else {})})
+        timeline.append({"message": t, "seconds": round(time.time() - t0, 1), "steps": steps})
+        for st in steps:
+            u = st.get("usage") or {}
+            print(f"    {st['step']:<44} in={u.get('input', 0):>6} cache_r={u.get('cache_read', 0):>6} "
+                  f"cache_w={u.get('cache_write', 0):>6} out={u.get('output', 0):>5} ${st['usd'] or 0:.4f}")
+    usd = evaluate.cost(chat.usage, model)
+    print("usage:", chat.usage, "calls:", chat.llm_calls, f"${usd:.4f}" if usd is not None else "")
+    return {"vehicle": vid, "session": sid, "engine": chat.vehicle.engine_model, "usage": chat.usage,
+            "llm_calls": chat.llm_calls, "usd": usd, "turns": timeline}
 
 
-async def main(names):
+async def main(names, mode):
     s = load_settings()
     agent = Agent(make_adapter(s.llm_provider, s.llm_model, s.llm_api_key, s.llm_base_url), Fleet(s.vehicles_path),
                   Searcher(s.index_dir), s.mock_ml_url, s.mock_toir_url)
-    total = {}
+    agent.use_mode(mode)
+    total, out = {}, {}
     for name in names:
         items = SCENARIOS[name]
-        for vid, sid, turns in (items if isinstance(items, list) else [items]):
-            for k, v in (await run(agent, vid, sid, turns)).items():
+        for n, (vid, sid, turns) in enumerate(items if isinstance(items, list) else [items]):
+            res = await run(agent, vid, sid, turns, s.llm_model)
+            out[name if not isinstance(items, list) else f"{name}-{n + 1}"] = res
+            for k, v in res["usage"].items():
                 total[k] = total.get(k, 0) + v
     print("\nTOTAL usage:", total)
+    path = ROOT / "eval" / "results" / f"{time.strftime('%Y%m%d-%H%M%S')}-scenarios-{mode}-{s.llm_model}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"mode": mode, "model": s.llm_model, "scenarios": out}, ensure_ascii=False, indent=1),
+                    encoding="utf-8")
+    print("written:", path.relative_to(ROOT))
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1:] or ["s1", "s2", "s3"]))
+    argv = sys.argv[1:]
+    mode = "agent"
+    if "--mode" in argv:
+        i = argv.index("--mode")
+        mode = argv[i + 1]
+        argv = argv[:i] + argv[i + 2:]
+    asyncio.run(main(argv or ["s1", "s2", "s3"], mode))

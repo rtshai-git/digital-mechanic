@@ -1,10 +1,15 @@
 """Measure the agent on the control question set (eval/questions.json, docs/question-types.md).
 
-    python scripts/evaluate.py search          # search only: reference page in top-1/3/5, free
-    python scripts/evaluate.py agent [q01 …]   # full agent on the real model, costs tokens
-    python scripts/evaluate.py rescore FILE     # recompute the marks of a saved run, free
+    python scripts/evaluate.py search                   # search only: reference page in top-1/3/5, free
+    python scripts/evaluate.py agent [q01 …]            # agent mode (R-13) on the real model, costs tokens
+    python scripts/evaluate.py pipeline [q01 …]         # pipeline mode (R-15), one call per question
+    python scripts/evaluate.py pipeline --batch [q01 …] # the same through Message Batches (−50 %, slow)
+    python scripts/evaluate.py rescore FILE              # recompute the marks of a saved run, free
 
-The agent run writes eval/results/<time>-<provider>-<model>.json with every answer.
+A run writes eval/results/<time>-<mode>-<provider>-<model>.json with every answer and its
+steps (chat.log: each tool signed by who called it, each model call by what it chose).
+Cost is always given at the standard price (what the stand pays); a batch run adds what it
+actually cost.
 Metrics (docs/question-types.md): reference page in the search results; the answer cites a
 reference page; expected numbers present; no page of another engine's manuals cited;
 honest refusal on questions the manuals do not answer; share of answers that passed the
@@ -28,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SET = ROOT / "eval" / "questions.json"
 OUT = ROOT / "eval" / "results"
 
-# USD per 1M tokens: input, cache read, output (docs/cost.md); cache write counted as input.
+# USD per 1M tokens: input, cache read, output (docs/cost.md); cache write (5 min) = 1.25 × input.
 PRICES = {"claude-sonnet-5-5": (2.0, 0.10, 10.0), "claude-opus-5-5": (4.0, 0.20, 20.0),
           "claude-haiku-5-5": (0.10, 0.01, 0.50)}
 
@@ -79,15 +84,40 @@ def search_mode(qs, searcher, fleet):
         print(f"top-{k}: {hit}/{n} = {hit / n:.0%}")
 
 
-async def agent_mode(qs, settings, searcher, fleet):
+def make_agent(settings, searcher, fleet, mode):
     from mechanic.agent import Agent
     from mechanic.llm import make_adapter
     agent = Agent(make_adapter(settings.llm_provider, settings.llm_model, settings.llm_api_key,
                                settings.llm_base_url), fleet, searcher, settings.mock_ml_url, settings.mock_toir_url)
+    agent.use_mode(mode)
+    return agent
+
+
+def record(q, chat, answer, numcheck, seconds):
+    v = chat.vehicle
+    r = {
+        "id": q["id"], "kind": q["kind"], "vehicle": q["vehicle"], "engine": v.engine_model, "q": q["q"],
+        "answer": answer, "seconds": seconds, "usage": chat.usage, "llm_calls": chat.llm_calls,
+        "tools": [e["tool"] for e in chat.log if "tool" in e],
+        "searched": [e["args"].get("query") for e in chat.log if e.get("tool") == "search_manual"],
+        "seen": sorted(chat.seen), "numcheck": numcheck,
+        "unconfirmed": next((e.get("unconfirmed") for e in chat.log if "numcheck" in e), []),
+        "steps": [{k: e[k] for k in ("tool", "by", "llm", "chose", "usage", "seconds", "error") if k in e}
+                  for e in chat.log if "tool" in e or "llm" in e],
+    }
+    score(r, q, {m.doc_id for m in manuals_for(v.engine_model)})
+    flag = lambda x: "-" if x is None else ("✓" if x else "✗")
+    print(f"{q['id']} k{q['kind']:<2} {v.engine_model:<13} seen={flag(r['seen_ref'])} cite={flag(r['cite_ref'])} "
+          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} foreign={len(r['foreign'])} "
+          f"numcheck1={flag((numcheck or {}).get('first_pass'))} calls={chat.llm_calls} {seconds} s  {q['q']}")
+    return r
+
+
+async def live_mode(qs, settings, searcher, fleet, mode):
+    """Ordinary requests, one question after another: also the response time."""
+    agent = make_agent(settings, searcher, fleet, mode)
     results = []
     for q in qs:
-        v = fleet.get(q["vehicle"])
-        own = {m.doc_id for m in manuals_for(v.engine_model)}
         chat = agent.open_chat(q["vehicle"])
         t0 = time.time()
         answer, numcheck = "", None
@@ -96,22 +126,46 @@ async def agent_mode(qs, settings, searcher, fleet):
                 answer, numcheck = ev["text"], ev.get("numcheck")
             elif ev["type"] == "error":
                 answer = answer or f"[error] {ev['text']}"
-        r = {
-            "id": q["id"], "kind": q["kind"], "vehicle": q["vehicle"], "engine": v.engine_model, "q": q["q"],
-            "answer": answer, "seconds": round(time.time() - t0, 1), "usage": chat.usage,
-            "tools": [e["tool"] for e in chat.log if "tool" in e],
-            "searched": [e["args"].get("query") for e in chat.log if e.get("tool") == "search_manual"],
-            "seen": sorted(chat.seen), "numcheck": numcheck,
-            "unconfirmed": next((e.get("unconfirmed") for e in chat.log if "numcheck" in e), []),
-        }
-        score(r, q, own)
-        results.append(r)
-        foreign = r["foreign"]
-        flag = lambda x: "-" if x is None else ("✓" if x else "✗")
-        print(f"{q['id']} k{q['kind']:<2} {v.engine_model:<13} seen={flag(r['seen_ref'])} cite={flag(r['cite_ref'])} "
-              f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} foreign={len(foreign)} "
-              f"numcheck1={flag((numcheck or {}).get('first_pass'))} {r['seconds']} s  {q['q']}")
-    return agent, results
+        results.append(record(q, chat, answer, numcheck, round(time.time() - t0, 1)))
+    return results
+
+
+async def batch_mode(qs, settings, searcher, fleet):
+    """Pipeline through Message Batches: code prepares every request, one batch, then the same finish."""
+    import anthropic
+    from mechanic import pipeline
+    from mechanic.llm import AnthropicAdapter
+    agent = make_agent(settings, searcher, fleet, "pipeline")
+    prepared = {}
+    for q in qs:
+        chat = agent.open_chat(q["vehicle"])
+        chat.user_turns += 1
+        agent.store.add_message(chat.id, "user", q["q"])
+        async for _ in pipeline.ensure_verdict(agent, chat, quiet=True):
+            pass
+        prepared[q["id"]] = (q, chat, pipeline.prepare(agent, chat, q["q"], explain=False))
+    client = anthropic.Anthropic(api_key=settings.llm_api_key or None)
+    batch = client.messages.batches.create(requests=[
+        {"custom_id": qid, "params": agent.llm.params(req.system, req.messages, [])}
+        for qid, (_, _, req) in prepared.items()])
+    print("batch", batch.id, "requests", len(prepared))
+    t0 = time.time()
+    while (b := client.messages.batches.retrieve(batch.id)).processing_status != "ended":
+        print(f"  {int(time.time() - t0)} s: {b.request_counts}")
+        time.sleep(30)
+    print(f"batch ended in {int(time.time() - t0)} s: {b.request_counts}")
+    results = []
+    for res in client.messages.batches.results(batch.id):
+        q, chat, req = prepared[res.custom_id]
+        if res.result.type != "succeeded":
+            results.append(record(q, chat, f"[error] batch {res.result.type}", None, None))
+            continue
+        step = AnthropicAdapter.parse(res.result.message)
+        agent.count_llm(chat, "answer", step, time.time())
+        ev = pipeline.finish(agent, chat, q["q"], step.text.strip())
+        results.append(record(q, chat, ev["text"], ev["numcheck"], None))
+    order = {q["id"]: n for n, q in enumerate(qs)}
+    return sorted(results, key=lambda r: order[r["id"]])
 
 
 def score(r, q, own):
@@ -136,11 +190,11 @@ def cost(usage, model):
     p = PRICES.get(model)
     if not p:
         return None
-    return ((usage.get("input", 0) + usage.get("cache_write", 0)) * p[0] + usage.get("cache_read", 0) * p[1]
-            + usage.get("output", 0) * p[2]) / 1e6
+    return (usage.get("input", 0) * p[0] + usage.get("cache_write", 0) * p[0] * 1.25
+            + usage.get("cache_read", 0) * p[1] + usage.get("output", 0) * p[2]) / 1e6
 
 
-def summary(results, model):
+def summary(results, model, batch=False):
     def share(key, rows=results):
         vals = [r[key] for r in rows if r[key] is not None]
         return f"{sum(vals)}/{len(vals)} = {sum(vals) / len(vals):.0%}" if vals else "—"
@@ -150,6 +204,8 @@ def summary(results, model):
         for k, v in r["usage"].items():
             total[k] += v
     c = cost(total, model)
+    secs = sorted(r["seconds"] for r in results if r["seconds"] is not None)
+    calls = [r.get("llm_calls", 0) for r in results]
     lines = {
         "questions": len(results),
         "reference page opened by the agent": share("seen_ref"),
@@ -159,11 +215,14 @@ def summary(results, model):
         "answers citing another engine's manual": f"{sum(1 for r in results if r['foreign'])}/{len(results)}",
         "number check passed first time (answers with numbers)":
             f"{sum(first)}/{len(first)} = {sum(first) / len(first):.0%}" if first else "—",
-        "median seconds": sorted(r["seconds"] for r in results)[len(results) // 2],
+        "median seconds": secs[len(secs) // 2] if secs else None,
+        "model calls per question": round(sum(calls) / len(calls), 2) if calls else None,
         "tokens": dict(total),
         "cost USD": round(c, 3) if c is not None else None,
         "cost USD per question": round(c / len(results), 4) if c is not None else None,
     }
+    if batch and c is not None:
+        lines["paid USD (batch, -50 %)"] = round(c / 2, 3)
     for k, v in lines.items():
         print(f"{k}: {v}")
     return lines
@@ -177,23 +236,34 @@ def main(argv):
         byid = {q["id"]: q for q in load()}
         for r in run["results"]:
             score(r, byid[r["id"]], {m.doc_id for m in manuals_for(r["engine"])})
-        run["summary"] = summary(run["results"], run["model"])
+        run["summary"] = summary(run["results"], run["model"], run.get("batch", False))
         path.write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
         return
     s = load_settings()
-    qs = [q for q in load() if not args or q["id"] in set(args)]
+    ids = {a for a in args if not a.startswith("--")}
+    qs = [q for q in load() if not ids or q["id"] in ids]
     searcher, fleet = Searcher(s.index_dir), Fleet(s.vehicles_path)
+    if mode not in ("search", "agent", "pipeline"):
+        raise SystemExit(f"unknown mode {mode}")
     if mode == "search":
         print(f"vectors: {'on' if searcher.vec is not None else 'OFF'}")
         search_mode(qs, searcher, fleet)
         return
-    _, results = asyncio.run(agent_mode(qs, s, searcher, fleet))
+    batch = "--batch" in argv
+    if batch and mode != "pipeline":
+        raise SystemExit("--batch only for pipeline")
+    if batch:
+        results = asyncio.run(batch_mode(qs, s, searcher, fleet))
+    else:
+        results = asyncio.run(live_mode(qs, s, searcher, fleet, mode))
     print()
-    lines = summary(results, s.llm_model)
+    lines = summary(results, s.llm_model, batch)
     OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{s.llm_provider}-{s.llm_model}-{len(results)}q.json"
-    path.write_text(json.dumps({"model": s.llm_model, "provider": s.llm_provider, "summary": lines,
-                                "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
+    tag = mode + ("-batch" if batch else "")
+    path = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}-{s.llm_provider}-{s.llm_model}-{len(results)}q.json"
+    path.write_text(json.dumps({"mode": mode, "batch": batch, "model": s.llm_model, "provider": s.llm_provider,
+                                "summary": lines, "results": results}, ensure_ascii=False, indent=1),
+                    encoding="utf-8")
     print("written:", path.relative_to(ROOT))
 
 

@@ -98,7 +98,8 @@ class Chat:
     drafts: dict = field(default_factory=dict)
     user_turns: int = 0
     usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
-    log: list = field(default_factory=list)
+    log: list = field(default_factory=list)       # every step, signed by its tool or by the model call
+    llm_calls: int = 0
     running: bool = False                           # a turn is in progress (see app._detached)
 
 
@@ -112,6 +113,7 @@ class Agent:
         self.toir_url = toir_url
         self.store = store or Store(":memory:")
         self.chats: dict[str, Chat] = {}
+        self.mode = "agent"                  # R-15: agent | pipeline, switched on /admin (R-16)
         # Numbers continue after a restart: the store keeps earlier chats and drafts.
         self._ids = itertools.count(self.store.last_number("chats", "C-") + 1)
         self._drafts = itertools.count(self.store.last_number("drafts", "D-") + 1)
@@ -134,6 +136,10 @@ class Agent:
     def use_adapter(self, adapter: Adapter) -> None:
         """The stand's model changed on /admin (R-16): new turns go to the new model."""
         self.llm = adapter
+
+    def use_mode(self, mode: str) -> None:
+        """The stand's mode changed on /admin (R-15, R-16): applies from the next message."""
+        self.mode = mode if mode in ("agent", "pipeline") else "agent"
 
     # -- chats -----------------------------------------------------------------------------
 
@@ -222,6 +228,11 @@ class Agent:
         self._maybe_confirm_by_words(chat, text)
         # role "command": a button pressed, not words the mechanic typed (not shown on restore)
         self.store.add_message(chat.id, role, text)
+        if self.mode == "pipeline":
+            from .pipeline import turn
+            async for ev in turn(self, chat, text, role):
+                yield ev
+            return
         chat.history.append(self.llm.user(text))
         final = None
         async for ev in self._loop(chat):
@@ -243,7 +254,7 @@ class Agent:
                 "странице руководства и со ссылкой на эту страницу; если числа на страницах нет — убери "
                 "его. Механик это сообщение не видел: не упоминай проверку, не пиши, что что-то убрал "
                 "или исправил, и не повторяй убранные числа — просто дай исправленный ответ."))
-            async for ev in self._loop(chat):
+            async for ev in self._loop(chat, "rewrite"):
                 if ev["type"] == "final":
                     final = ev["text"]
                 else:
@@ -274,17 +285,25 @@ class Agent:
             return p["text"] if p else None
         return check(answer, docs, page_text, ignore)
 
-    async def _loop(self, chat: Chat) -> AsyncIterator[dict]:
+    def count_llm(self, chat: Chat, phase: str, step, t0: float) -> None:
+        """One model call in the step log, signed by what it chose: the tools it called or the answer."""
+        chat.llm_calls += 1
+        for k, v in step.usage.items():
+            chat.usage[k] = chat.usage.get(k, 0) + v
+        chat.log.append({"t": time.time(), "llm": phase, "chose": [c.name for c in step.calls] or ["answer"],
+                         "usage": dict(step.usage), "seconds": round(time.time() - t0, 2)})
+
+    async def _loop(self, chat: Chat, phase: str = "answer") -> AsyncIterator[dict]:
         """Model steps until a final text; yields events and then {"type": "final", "text": …}."""
         tools = TOOLS
         for _ in range(MAX_STEPS):
+            t0 = time.time()
             try:
                 step = await self.llm.step(self.system(chat), chat.history, tools)
             except LLMError as e:
                 yield {"type": "error", "text": f"Модель недоступна: {e}. Повторите сообщение."}
                 return
-            for k, v in step.usage.items():
-                chat.usage[k] = chat.usage.get(k, 0) + v
+            self.count_llm(chat, phase, step, t0)
             chat.history.append(step.assistant)
             if step.stop == "refusal":
                 yield {"type": "final", "text": "Модель отказалась отвечать на это сообщение. "
@@ -301,7 +320,8 @@ class Agent:
                 content, is_error, events = await self._run_tool(chat, call)
                 for ev in events:
                     yield ev
-                chat.log.append({"t": time.time(), "tool": call.name, "args": call.args, "error": is_error})
+                chat.log.append({"t": time.time(), "tool": call.name, "args": call.args, "error": is_error,
+                                 "by": "model"})
                 results.append((call.id, content, is_error))
             chat.history.extend(self.llm.tool_results(results))
         yield {"type": "final", "text": "Не успел закончить ответ за отведённое число шагов. Уточните вопрос."}
@@ -335,6 +355,12 @@ class Agent:
         v = evaluate(result, chat.vehicle.engine_model, chat.vehicle.history_until(chat.session_id))
         chat.verdict = v
         self.store.set_verdict(chat.id, v.as_dict())
+        return (json.dumps(self.verdict_payload(chat), ensure_ascii=False), False,
+                [{"type": "verdict", "verdict": v.as_dict()}])
+
+    def verdict_payload(self, chat: Chat) -> dict:
+        """What the model is told about the check: the verdict, symptoms and earlier checks."""
+        v = chat.verdict
         payload = {k: getattr(v, k) for k in (
             "branch", "anomaly_type", "anomaly_title", "anomaly_score", "confidence", "signal_quality",
             "trust", "fault_class", "priority", "why", "advice", "recheck_early", "instruction",
@@ -347,7 +373,7 @@ class Agent:
         if v.foreign_text_removed:
             payload["note"] = ("в ответе ML-сервиса был посторонний текст с командами; он вырезан и "
                                "не выполняется")
-        return json.dumps(payload, ensure_ascii=False), False, [{"type": "verdict", "verdict": v.as_dict()}]
+        return payload
 
     async def _t_search_manual(self, chat: Chat, query: str, top_k: int = 5):
         frags = self.search.search(query, chat.vehicle.engine_model, top_k=max(1, min(int(top_k), 10)))

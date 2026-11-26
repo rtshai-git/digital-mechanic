@@ -80,17 +80,22 @@ class AnthropicAdapter(Adapter):
             {"type": "tool_result", "tool_use_id": cid, "content": content, **({"is_error": True} if err else {})}
             for cid, content, err in results]}]
 
+    def params(self, system, history, tools) -> dict:
+        """The request body without the beta fallbacks: also what a Message Batches request carries."""
+        p = dict(model=self.model, max_tokens=16000, system=system, messages=history,
+                 output_config={"effort": self.effort})
+        if tools:
+            p["tools"] = [{"name": t.name, "description": t.description, "input_schema": t.schema} for t in tools]
+            # The agent's loop re-reads tools + system + history every step: cache the prefix.
+            # A pipeline answer (no tools) is one call: writing it to the cache would cost 1.25x.
+            p["cache_control"] = {"type": "ephemeral"}
+        return p
+
     async def step(self, system, history, tools):
         a = self.anthropic
         try:
             r = await self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=16000,
-                system=system,
-                messages=history,
-                tools=[{"name": t.name, "description": t.description, "input_schema": t.schema} for t in tools],
-                output_config={"effort": self.effort},
-                cache_control={"type": "ephemeral"},     # caches tools + system + history prefix
+                **self.params(system, history, tools),
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",                     # a declined request is retried on a fallback model
             )
@@ -100,6 +105,10 @@ class AnthropicAdapter(Adapter):
             raise LLMError(f"модель ответила ошибкой {e.status_code}") from e
         except a.APIConnectionError as e:
             raise LLMError("нет связи с моделью") from e
+        return self.parse(r)
+
+    @staticmethod
+    def parse(r) -> Step:
         text = "".join(b.text for b in r.content if b.type == "text")
         calls = [ToolCall(b.id, b.name, dict(b.input or {})) for b in r.content if b.type == "tool_use"]
         stop = {"tool_use": "tools", "refusal": "refusal", "max_tokens": "max_tokens"}.get(r.stop_reason, "end")
@@ -134,8 +143,9 @@ class OpenAIAdapter(Adapter):
             r = await self.client.chat.completions.create(
                 model=self.model,
                 messages=[{"role": "system", "content": system}, *history],
-                tools=[{"type": "function", "function": {"name": t.name, "description": t.description,
-                                                         "parameters": t.schema}} for t in tools],
+                **({"tools": [{"type": "function", "function": {"name": t.name, "description": t.description,
+                                                                "parameters": t.schema}} for t in tools]}
+                   if tools else {}),
                 max_tokens=8000,
             )
         except o.RateLimitError as e:
