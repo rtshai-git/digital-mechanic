@@ -43,7 +43,7 @@ async def run(agent, vid, sid, turns):
             elif ev["type"] in ("status", "note", "error", "ticket"):
                 print(f"  [{ev['type']}]", ev.get("text") or json.dumps(ev.get("ticket"), ensure_ascii=False))
             elif ev["type"] == "answer":
-                print(f"<<< ({time.time() - t0:.0f} s)\n{ev['text']}")
+                print(f"<<< ({time.time() - t0:.0f} s) numcheck={ev.get('numcheck')}\n{ev['text']}")
     print("usage:", chat.usage)
     return chat.usage
 

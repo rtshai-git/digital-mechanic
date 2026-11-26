@@ -150,10 +150,65 @@ class Agent:
     # -- the loop --------------------------------------------------------------------------
 
     async def send(self, chat: Chat, text: str) -> AsyncIterator[dict]:
-        """Run one user turn; yields events for the page: status, verdict, draft, ticket, answer."""
+        """Run one user turn; yields events for the page: status, verdict, draft, ticket, answer.
+
+        The final answer passes the number check (mechanic/numcheck.py) before the mechanic
+        sees it: one rewrite by the model, then unconfirmed numbers become page pointers.
+        """
         chat.user_turns += 1
         self._maybe_confirm_by_words(chat, text)
         chat.history.append(self.llm.user(text))
+        final = None
+        async for ev in self._loop(chat):
+            if ev["type"] == "final":
+                final = ev["text"]
+            else:
+                yield ev
+        if final is None:
+            return
+        result = self._numcheck(chat, final)
+        record = {"t": time.time(), "numcheck": "ok" if result.ok else "rewrite", "checked": result.checked,
+                  "unconfirmed": [c.text for c in result.unconfirmed]}
+        if not result.ok:
+            yield {"type": "status", "text": "сверяю числа со страницами руководства…"}
+            lines = "; ".join(f"«{c.text}»" for c in result.unconfirmed)
+            chat.history.append(self.llm.user(
+                "[Проверка чисел, автоматически] Эти числа не найдены на страницах, на которые ссылается "
+                f"тот же абзац ответа: {lines}. Перепиши ответ целиком: каждое число — ровно как на "
+                "странице руководства и со ссылкой на эту страницу; если числа на страницах нет — убери "
+                "его. Механик это сообщение не видел."))
+            async for ev in self._loop(chat):
+                if ev["type"] == "final":
+                    final = ev["text"]
+                else:
+                    yield ev
+            result = self._numcheck(chat, final)
+            record["after_rewrite"] = [c.text for c in result.unconfirmed]
+            if not result.ok:
+                from .numcheck import scrub
+                final = scrub(final, result.unconfirmed, result.cited[0][1] if result.cited else None)
+        chat.log.append(record)
+        yield {"type": "answer", "text": final, "numcheck": {"checked": record["checked"],
+                                                             "first_pass": record["numcheck"] == "ok"}}
+
+    def _numcheck(self, chat: Chat, answer: str):
+        from .numcheck import check
+        docs = {m.doc_id: m.manual for m in manuals_for(chat.vehicle.engine_model)}
+        ignore = set()
+        v = chat.verdict
+        if v:
+            ignore.update(x for x in (v.anomaly_score, v.confidence) if x is not None)
+            ignore.update(v.trend)
+        ignore.update(s.get("anomaly_score") for s in chat.vehicle.sessions if s.get("anomaly_score") is not None)
+        ignore.update(s.get("confidence") for s in chat.vehicle.sessions if s.get("confidence") is not None)
+
+        def page_text(doc, page):
+            p = self.search.page(doc, page)
+            return p["text"] if p else None
+        return check(answer, docs, page_text, ignore)
+
+    async def _loop(self, chat: Chat) -> AsyncIterator[dict]:
+        """Model steps until a final text; yields events and then {"type": "final", "text": …}."""
         tools = TOOLS
         for _ in range(MAX_STEPS):
             try:
@@ -165,11 +220,11 @@ class Agent:
                 chat.usage[k] = chat.usage.get(k, 0) + v
             chat.history.append(step.assistant)
             if step.stop == "refusal":
-                yield {"type": "answer", "text": "Модель отказалась отвечать на это сообщение. "
-                                                 "Переформулируйте вопрос о машине или руководстве."}
+                yield {"type": "final", "text": "Модель отказалась отвечать на это сообщение. "
+                                                "Переформулируйте вопрос о машине или руководстве."}
                 return
             if not step.calls:
-                yield {"type": "answer", "text": step.text.strip()}
+                yield {"type": "final", "text": step.text.strip()}
                 return
             if step.text.strip():
                 yield {"type": "note", "text": step.text.strip()}
@@ -182,7 +237,7 @@ class Agent:
                 chat.log.append({"t": time.time(), "tool": call.name, "args": call.args, "error": is_error})
                 results.append((call.id, content, is_error))
             chat.history.extend(self.llm.tool_results(results))
-        yield {"type": "answer", "text": "Не успел закончить ответ за отведённое число шагов. Уточните вопрос."}
+        yield {"type": "final", "text": "Не успел закончить ответ за отведённое число шагов. Уточните вопрос."}
 
     def _maybe_confirm_by_words(self, chat: Chat, text: str) -> None:
         """«да», «отправляй», «создай заявку» after a shown draft confirm the latest draft."""
