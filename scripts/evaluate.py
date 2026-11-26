@@ -191,7 +191,7 @@ def main(argv):
     print()
     lines = summary(results, s.llm_model)
     OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / f"{time.strftime('%Y%m%d-%H%M')}-{s.llm_provider}-{s.llm_model}.json"
+    path = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{s.llm_provider}-{s.llm_model}-{len(results)}q.json"
     path.write_text(json.dumps({"model": s.llm_model, "provider": s.llm_provider, "summary": lines,
                                 "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
     print("written:", path.relative_to(ROOT))

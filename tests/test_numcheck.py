@@ -60,3 +60,17 @@ def test_scrub_replaces_number():
     r = run(ans)
     out = scrub(ans, r.unconfirmed, 31)
     assert "0,28" not in out and "см. стр. 31" in out
+
+
+def test_check_dates_are_not_norms():
+    text = "Раньше были отклонения: 10.10 и 30.10, последняя проверка 12.11.2026."
+    assert claims(text) == []
+    # a number with a unit stays a claim even when it looks like a date
+    assert [c.text for c in claims("Зазор 0.25 мм, момент 10.10 Н·м.")] == ["0.25", "10.10"]
+
+
+def test_designations_and_table_items_are_not_norms():
+    text = ("По таблице руководства 536.3902150 РЭ и 236.01.01 РК, деталь 236-3902150-Б, "
+            "шатун 409051.1004045-00.\n- 11.3: зазор не отрегулирован.")
+    assert claims(text) == []
+    assert [c.text for c in claims("Пункт 4) зазор 0,30-0,40 мм; давление 4,6 кгс/см2.")] == ["0,30-0,40", "4,6"]

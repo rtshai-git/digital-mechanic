@@ -28,6 +28,13 @@ _CITE = re.compile(r"стр\.?\s*((?:\d{1,3}\s*(?:[–\-]\s*\d{1,3})?\s*(?:,|и)
                    re.IGNORECASE)
 
 
+# Not norms: dates of checks ("10.10", "30.10.2026"; Russian decimals use a comma), manual and
+# part designations ("536.3902150", "236.01.01", "409051.1004045-00"), table items ("11.3:").
+_DATE = re.compile(r"(?<![\w.,])(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])(?:\.(?:\d{4}|\d{2}))?(?![\w.,]*\d)")
+_CODE = re.compile(r"(?<![\w.,])\d+(?:[.\-]\d+)*[.\-]\d{4,}[\w.\-]*|(?<![\w.,])\d+\.\d+\.\d+[\w.\-]*")
+_ITEM = re.compile(r"(?<![\w.,])\d+(?:\.\d+)+(?=\s*[:)]\s)")
+
+
 def _f(s: str) -> float:
     return float(s.replace(",", "."))
 
@@ -84,6 +91,8 @@ def claims(answer: str, ignore: set[float] | None = None) -> list[Claim]:
     out = []
     for i, para in enumerate(_paragraphs(answer)):
         body = _strip_citations(para)
+        body = _DATE.sub(lambda m: m.group(0) if _UNIT_AFTER.match(body[m.end():]) else " " * len(m.group(0)), body)
+        body = _ITEM.sub(lambda m: " " * len(m.group(0)), _CODE.sub(lambda m: " " * len(m.group(0)), body))
         taken = []
         for m in _RANGE.finditer(body):
             if _SKIP_BEFORE.search(body[:m.start()]):
