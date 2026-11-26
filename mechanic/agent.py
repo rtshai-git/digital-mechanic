@@ -18,14 +18,16 @@ from dataclasses import dataclass, field
 from typing import AsyncIterator
 
 from . import faults
-from .documents import MANUALS, manuals_for
+from .documents import manuals_for
 from .fleet import Fleet, Vehicle
 from .llm import Adapter, LLMError, ToolCall, ToolSpec
 from .mlclient import MLError, diagnose as ml_diagnose
 from .prompt import SYSTEM, session_block
 from .rules import Verdict, evaluate
 from .search import Searcher
-from .toir import ToirError, create_ticket
+from .store import Store
+from .tickets import Draft, DuplicateTicket, TicketError, apply_edits, build as build_ticket, submit
+from .toir import ToirError
 
 MAX_STEPS = 14
 PAGE_CHARS = 6000
@@ -86,15 +88,6 @@ _CONFIRM = re.compile(r"^\s*(да|ок|окей|подтверждаю|отпр�
 
 
 @dataclass
-class Draft:
-    id: str
-    ticket: dict
-    shown_at: int                 # number of the user message after which it was shown
-    confirmed: bool = False
-    ticket_id: str | None = None
-
-
-@dataclass
 class Chat:
     id: str
     vehicle: Vehicle
@@ -105,20 +98,22 @@ class Chat:
     drafts: dict = field(default_factory=dict)
     user_turns: int = 0
     usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
-    tickets: list = field(default_factory=list)
     log: list = field(default_factory=list)
 
 
 class Agent:
-    def __init__(self, adapter: Adapter, fleet: Fleet, searcher: Searcher, ml_url: str, toir_url: str):
+    def __init__(self, adapter: Adapter, fleet: Fleet, searcher: Searcher, ml_url: str, toir_url: str,
+                 store: Store | None = None):
         self.llm = adapter
         self.fleet = fleet
         self.search = searcher
         self.ml_url = ml_url
         self.toir_url = toir_url
+        self.store = store or Store(":memory:")
         self.chats: dict[str, Chat] = {}
-        self._ids = itertools.count(1)
-        self._drafts = itertools.count(1)
+        # Numbers continue after a restart: the store keeps earlier chats and drafts.
+        self._ids = itertools.count(self.store.last_number("chats", "C-") + 1)
+        self._drafts = itertools.count(self.store.last_number("drafts", "D-") + 1)
 
     # -- chats -----------------------------------------------------------------------------
 
@@ -131,20 +126,30 @@ class Agent:
             raise KeyError("проверка не найдена у этой машины")
         chat = Chat(f"C-{next(self._ids):04d}", v, sid)
         self.chats[chat.id] = chat
+        self.store.add_chat(chat.id, v.vehicle_id, sid)
         return chat
 
     def system(self, chat: Chat) -> str:
         return SYSTEM + "\n" + session_block(chat.vehicle, manuals_for(chat.vehicle.engine_model), chat.session_id)
 
-    def confirm(self, chat: Chat, draft_id: str, edits: dict | None = None) -> Draft:
+    def confirm(self, chat: Chat, draft_id: str, edits: dict | None = None, again: bool = False) -> Draft:
+        """The mechanic pressed «Отправить» under the card, maybe after editing it.
+
+        Raises KeyError (no draft), TicketError (edits fail the checks, already sent) and
+        DuplicateTicket (this check already has a ticket and «Создать ещё одну» was not pressed).
+        """
         d = chat.drafts.get(draft_id)
         if d is None:
             raise KeyError("черновик не найден")
-        if edits:
-            for k in ("conclusion", "operations", "spare_parts"):
-                if k in edits and edits[k]:
-                    d.ticket[k] = edits[k]
+        if d.ticket_id:
+            raise TicketError(f"заявка уже создана: {d.ticket_id}")
+        ticket = apply_edits(d.ticket, edits)
+        existing = self.store.tickets(chat.vehicle.vehicle_id, chat.session_id)
+        if existing and not again:
+            raise DuplicateTicket(existing)
+        d.ticket = ticket
         d.confirmed = True
+        self.store.save_draft(d.id, chat.id, d.ticket, d.status)
         return d
 
     # -- the loop --------------------------------------------------------------------------
@@ -157,6 +162,7 @@ class Agent:
         """
         chat.user_turns += 1
         self._maybe_confirm_by_words(chat, text)
+        self.store.add_message(chat.id, "user", text)
         chat.history.append(self.llm.user(text))
         final = None
         async for ev in self._loop(chat):
@@ -189,6 +195,7 @@ class Agent:
                 from .numcheck import scrub
                 final = scrub(final, result.unconfirmed, result.cited[0][1] if result.cited else None)
         chat.log.append(record)
+        self.store.add_message(chat.id, "assistant", final)
         yield {"type": "answer", "text": final, "numcheck": {"checked": record["checked"],
                                                              "first_pass": record["numcheck"] == "ok"}}
 
@@ -246,6 +253,7 @@ class Agent:
                    and d.shown_at < chat.user_turns]
         if pending and _CONFIRM.search(text):
             pending[-1].confirmed = True
+            self.store.save_draft(pending[-1].id, chat.id, pending[-1].ticket, pending[-1].status)
 
     # -- tools -----------------------------------------------------------------------------
 
@@ -350,46 +358,27 @@ class Agent:
         hist = [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type", "anomaly_title",
                                          "anomaly_score", "confidence", "signal_quality")}
                 for s in chat.vehicle.sessions]
-        return json.dumps({"checks": hist, "tickets": chat.tickets}, ensure_ascii=False), False, []
+        return json.dumps({"checks": hist, "tickets": self.store.tickets(chat.vehicle.vehicle_id)},
+                          ensure_ascii=False), False, []
 
     async def _t_draft_ticket(self, chat: Chat, conclusion: str, operations: list, spare_parts: list,
                               references: list):
         v = chat.verdict
-        if v is None:
-            return "сначала получи результат проверки инструментом diagnose", True, []
-        if not v.ticket_allowed:
-            return f"заявка не разрешена правилами: {v.ticket_note}", True, []
-        errors = []
-        if not conclusion.strip():
-            errors.append("conclusion пуст")
-        ops = [o.strip() for o in operations if o and o.strip()]
-        if not ops:
-            errors.append("operations пуст: нужны работы из процедур руководства")
-        own = {m.doc_id for m in manuals_for(chat.vehicle.engine_model)}
-        refs = []
-        for r in references:
-            d, p = r.get("doc"), r.get("page")
-            if d not in own:
-                errors.append(f"ссылка на {d}: это не руководство двигателя {chat.vehicle.engine_model}")
-            elif (d, p) not in chat.seen:
-                errors.append(f"ссылка на {d} стр. {p}: эту страницу ты не открывал")
-            else:
-                refs.append({"manual": MANUALS[d].manual, "pdf_page": int(p), "doc": d})
-        if not refs:
-            errors.append("references пуст")
-        if errors:
-            return "черновик не прошёл проверку: " + "; ".join(errors), True, []
-        if v.trust == "unknown" and "не подтвержд" not in conclusion.lower():
-            conclusion = conclusion.rstrip(". ") + ". Тип не подтверждён."
-        ticket = {"vehicle_id": chat.vehicle.vehicle_id, "session_id": chat.session_id,
-                  "anomaly_type": v.anomaly_type, "conclusion": conclusion.strip(), "urgency": v.priority,
-                  "operations": ops, "spare_parts": [s.strip() for s in spare_parts if s and s.strip()],
-                  "references": refs}
+        try:
+            ticket = build_ticket(v, chat.vehicle.vehicle_id, chat.session_id, chat.vehicle.engine_model,
+                                  chat.seen, conclusion, operations, spare_parts, references)
+        except TicketError as e:
+            return str(e), True, []
         d = Draft(f"D-{next(self._drafts):04d}", ticket, chat.user_turns)
         chat.drafts[d.id] = d
-        card = {"draft_id": d.id, **ticket, "why": v.why}
-        return (json.dumps({"draft_id": d.id, "status": "черновик показан механику, ждёт подтверждения"},
-                           ensure_ascii=False), False, [{"type": "draft", "draft": card}])
+        self.store.save_draft(d.id, chat.id, ticket, d.status)
+        existing = self.store.tickets(chat.vehicle.vehicle_id, chat.session_id)
+        card = {"draft_id": d.id, **ticket, "why": v.why, "existing_tickets": existing}
+        result = {"draft_id": d.id, "status": "черновик показан механику, ждёт подтверждения"}
+        if existing:
+            result["note"] = (f"по этой проверке уже есть заявка {existing[0]['ticket_id']} от "
+                              f"{existing[0]['created_at']}; скажи механику об этом")
+        return json.dumps(result, ensure_ascii=False), False, [{"type": "draft", "draft": card}]
 
     async def _t_submit_ticket(self, chat: Chat, draft_id: str):
         d = chat.drafts.get(draft_id)
@@ -397,21 +386,17 @@ class Agent:
             return f"черновика {draft_id} нет", True, []
         if d.ticket_id:
             return f"заявка уже создана: {d.ticket_id}", False, []
-        if not d.confirmed:
-            return "механик не подтвердил черновик; попроси подтвердить", True, []
-        body = {k: v for k, v in d.ticket.items()}
-        body["references"] = [{"manual": r["manual"], "pdf_page": r["pdf_page"]} for r in d.ticket["references"]]
         try:
-            res = await create_ticket(self.toir_url, body)
+            rec = await submit(self.toir_url, self.store, chat.id, d)
+        except TicketError as e:
+            return str(e), True, []
         except ToirError as e:
-            return f"{e}; черновик сохранён", True, [{"type": "error", "text": f"{e}. Черновик сохранён."}]
-        d.ticket_id = res["ticket_id"]
-        rec = {"ticket_id": d.ticket_id, "session_id": chat.session_id, "anomaly_type": body["anomaly_type"],
-               "urgency": body["urgency"], "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        chat.tickets.append(rec)
-        return (json.dumps({"ticket_id": d.ticket_id, "status": "created"}, ensure_ascii=False), False,
+            detail = f"; ответ ТОиР: {json.dumps(e.detail, ensure_ascii=False)[:600]}" if e.status == 422 else ""
+            chat.log.append({"t": time.time(), "toir_error": e.status, "detail": e.detail})
+            return (f"{e}; черновик сохранён{detail}", True,
+                    [{"type": "error", "text": f"{e}. Черновик сохранён."}])
+        return (json.dumps({"ticket_id": rec["ticket_id"], "status": "created"}, ensure_ascii=False), False,
                 [{"type": "ticket", "ticket": {**rec, "draft_id": d.id}}])
-
 
 def _status_text(call: ToolCall) -> str:
     a = call.args

@@ -77,16 +77,29 @@ def list_vehicles():
     return [v.summary() for v in fleet().vehicles.values()]
 
 
+@lru_cache(maxsize=1)
+def store():
+    from .store import Store
+    return Store(settings.store_path)
+
+
 @app.get("/vehicles/{vehicle_id}")
 def get_vehicle(vehicle_id: str):
+    """The vehicle card: its manuals, checks newest first and our history of its tickets (FR-15)."""
     v = fleet().get(vehicle_id)
     if v is None:
         raise HTTPException(404, "машина не найдена")
-    return {**v.summary(),
+    return {**v.summary(), "tickets": store().tickets(v.vehicle_id),
             "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title} for m in manuals_for(v.engine_model)],
             "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",
                                                   "anomaly_title", "anomaly_score", "confidence", "signal_quality")}
                          for s in reversed(v.sessions)]}
+
+
+@app.get("/tickets")
+def list_tickets(vehicle_id: str | None = None, session_id: str | None = None):
+    """Tickets sent to TOiR, newest first, with their content: the TOiR mock gives no list."""
+    return store().tickets(vehicle_id, session_id, full=True)
 
 
 # --- the agent -------------------------------------------------------------------------
@@ -97,7 +110,8 @@ def agent():
     from .llm import make_adapter
     from .search import Searcher
     adapter = make_adapter(settings.llm_provider, settings.llm_model, settings.llm_api_key, settings.llm_base_url)
-    return Agent(adapter, fleet(), Searcher(settings.index_dir), settings.mock_ml_url, settings.mock_toir_url)
+    return Agent(adapter, fleet(), Searcher(settings.index_dir), settings.mock_ml_url, settings.mock_toir_url,
+                 store())
 
 
 class ChatOpen(BaseModel):
@@ -111,7 +125,8 @@ class ChatMessage(BaseModel):
 
 
 class DraftConfirm(BaseModel):
-    edits: dict | None = None
+    edits: dict | None = None      # conclusion, operations, spare_parts as the mechanic edited them
+    again: bool = False            # «Создать ещё одну»: this check already has a ticket
 
 
 def _ndjson(events):
@@ -155,9 +170,15 @@ async def chat_message(chat_id: str, body: ChatMessage):
 @app.post("/chats/{chat_id}/drafts/{draft_id}/confirm")
 async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
     """The mechanic pressed «Отправить»: the draft is confirmed, the agent then submits it."""
+    from .tickets import DuplicateTicket, TicketError
     chat = _chat(chat_id)
     try:
-        agent().confirm(chat, draft_id, body.edits)
+        agent().confirm(chat, draft_id, body.edits, body.again)
     except KeyError as e:
         raise HTTPException(404, str(e.args[0])) from e
+    except DuplicateTicket as e:
+        raise HTTPException(409, {"message": f"Заявка {e.existing[0]['ticket_id']} уже создана по этой проверке",
+                                  "tickets": e.existing}) from e
+    except TicketError as e:
+        raise HTTPException(422, str(e)) from e
     return _ndjson(agent().send(chat, f"Механик нажал «Отправить» под черновиком {draft_id}."))

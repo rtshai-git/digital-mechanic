@@ -57,7 +57,7 @@ API — точка интеграции с его приложением, пор
 | `tickets` | черновик, проверка полей, подтверждение механиком, `POST {MOCK_TOIR_URL}/tickets`, своя история | [ticket.md](ticket.md), `openapi_toir.json` |
 | `manuals` | картинка страницы (FR-6), PDF документа (FR-16) — только документы двигателя сессии | PDF заказчика |
 | `index` (команда) | разбор PDF, OCR по списку страниц, нарезка, FTS5, векторы, матрица | [engine-documents.md](engine-documents.md), «Разбор PDF в спринте» |
-| `store` | SQLite: сессии, сообщения, заявки | — |
+| `store` | SQLite `STORE_PATH` (по умолчанию `data/store/mechanic.sqlite`): чаты, сообщения, черновики, заявки; номера чатов и черновиков продолжаются после перезапуска | — |
 | `web` | одна HTML-страница, без фреймворков и сборки | [ui-mockup.md](ui-mockup.md) |
 
 ## API
@@ -68,7 +68,8 @@ API — точка интеграции с его приложением, пор
 | `GET /vehicles/{id}` | машина, проверки, заявки | JSON |
 | `POST /chats` | `{vehicle_id, session_id}` → новый чат по проверке | `chat_id` |
 | `POST /chats/{id}/messages` | `{message}` или `{action: "diagnose"}` (кнопка «Получить результат») → ответ агента | поток событий: «запрашиваю результат…», «ищу…», «читаю стр. N…», ответ, черновик заявки |
-| `POST /chats/{id}/drafts/{draft_id}/confirm` | `{edits}` — механик нажал «Отправить»; агент затем вызывает `submit_ticket` | поток событий, номер `TKT-…` |
+| `POST /chats/{id}/drafts/{draft_id}/confirm` | `{edits, again}` — механик нажал «Отправить» (`again` — «Создать ещё одну»); агент затем вызывает `submit_ticket` | поток событий, номер `TKT-…`; 409 — по проверке уже есть заявка; 422 — правки не прошли проверку |
+| `GET /tickets?vehicle_id=&session_id=` | своя история отправленных заявок с составом, новые сверху | JSON |
 | `GET /manuals/{doc}/pages/{n}.png` | картинка страницы (FR-6) | PNG |
 | `GET /manuals/{doc}.pdf` | документ для просмотрщика (FR-16), с выдачей по частям | PDF |
 | `GET /health` | сервис, индекс, заглушки, модель | JSON |

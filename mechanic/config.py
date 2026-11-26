@@ -33,6 +33,8 @@ class Settings:
     vehicles_path: Path = field(default_factory=lambda: Path(_env("VEHICLES_PATH", "")))
     manuals_dir: Path = field(default_factory=lambda: Path(_env("MANUALS_DIR", "")))
     index_dir: Path = field(default_factory=lambda: Path(_env("INDEX_DIR", "")))
+    # Own history: chats, messages, drafts, tickets (the TOiR mock forgets them on restart).
+    store_path: Path = field(default_factory=lambda: Path(_env("STORE_PATH", "")))
 
     # Model layer (R-6): provider, model, address and key are deployment settings.
     llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "anthropic"))
@@ -48,6 +50,8 @@ class Settings:
             object.__setattr__(self, "manuals_dir", self.data_dir / "manuals")
         if not str(self.index_dir) or str(self.index_dir) == ".":
             object.__setattr__(self, "index_dir", self.data_dir / "index")
+        if not str(self.store_path) or str(self.store_path) == ".":
+            object.__setattr__(self, "store_path", self.data_dir / "store" / "mechanic.sqlite")
 
 
 def _find_vehicles(data_dir: Path) -> Path:
