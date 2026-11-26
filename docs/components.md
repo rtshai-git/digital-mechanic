@@ -46,7 +46,6 @@
 | anthropic (SDK) | Claude | MIT |
 | google-genai (SDK) | Gemini | Apache-2.0 |
 | openai (SDK) | совместимые API, своя модель заказчика | Apache-2.0 |
-| PDF.js | просмотр PDF в приложении (FR-16, если успеем) | Apache-2.0 |
 | Docker, Docker Compose | запуск | Apache-2.0 |
 
 ## Модели и API

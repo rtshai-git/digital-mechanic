@@ -8,8 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__
@@ -137,7 +137,8 @@ def get_vehicle(vehicle_id: str):
     if v is None:
         raise HTTPException(404, "машина не найдена")
     return {**v.summary(), "tickets": store().tickets(v.vehicle_id),
-            "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title} for m in manuals_for(v.engine_model)],
+            "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title, "pages": m.pages}
+                        for m in manuals_for(v.engine_model)],
             "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",
                                                   "anomaly_title", "anomaly_score", "confidence", "signal_quality")}
                          for s in reversed(v.sessions)]}
@@ -147,6 +148,43 @@ def get_vehicle(vehicle_id: str):
 def list_tickets(vehicle_id: str | None = None, session_id: str | None = None):
     """Tickets sent to TOiR, newest first, with their content: the TOiR mock gives no list."""
     return store().tickets(vehicle_id, session_id, full=True)
+
+
+# --- manual pages (FR-6, FR-16) ----------------------------------------------------------
+# Only the manuals of this vehicle's engine: a link cannot open another engine's manual,
+# just as search cannot cite it (NFR-4). The stand login covers these like the rest.
+
+def _vehicle_manual(vehicle_id: str, doc_id: str) -> Path:
+    v = fleet().get(vehicle_id)
+    if v is None:
+        raise HTTPException(404, "машина не найдена")
+    if doc_id not in {m.doc_id for m in manuals_for(v.engine_model)}:
+        raise HTTPException(404, "у двигателя этой машины нет такого руководства")
+    path = manual_path(settings.manuals_dir, doc_id)
+    if not path.is_file():
+        raise HTTPException(404, "файл руководства не подключён (MANUALS_DIR)")
+    return path
+
+
+@app.get("/vehicles/{vehicle_id}/manuals/{doc_id}/pages/{page}.jpg")
+def manual_page(vehicle_id: str, doc_id: str, page: int, hl: list[str] = Query(default=[])):
+    """FR-6: PDF page `page` (the number in a reference) as an image; `hl` — numbers to mark on it."""
+    from . import pages
+    path = _vehicle_manual(vehicle_id, doc_id)
+    total = pages.page_count(path)
+    if not 1 <= page <= total:
+        raise HTTPException(404, f"в документе страницы 1–{total}")
+    body = pages.render(path, page, pages.highlight_terms(hl))
+    return Response(body, media_type="image/jpeg", headers={
+        "Cache-Control": "private, max-age=86400", "X-Page-Count": str(total)})
+
+
+@app.get("/vehicles/{vehicle_id}/manuals/{doc_id}.pdf")
+def manual_pdf(vehicle_id: str, doc_id: str):
+    """FR-16: the whole manual for the in-app viewer; Range requests, so a phone loads only what it shows."""
+    path = _vehicle_manual(vehicle_id, doc_id)
+    return FileResponse(path, media_type="application/pdf", content_disposition_type="inline",
+                        filename=f"{doc_id}.pdf", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # --- the agent -------------------------------------------------------------------------
