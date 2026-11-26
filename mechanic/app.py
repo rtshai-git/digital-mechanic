@@ -143,7 +143,7 @@ def get_vehicle(vehicle_id: str):
     v = fleet().get(vehicle_id)
     if v is None:
         raise HTTPException(404, "машина не найдена")
-    return {**v.summary(), "tickets": store().tickets(v.vehicle_id),
+    return {**v.summary(), "tickets": store().tickets(v.vehicle_id, full=True),
             "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title, "pages": m.pages}
                         for m in manuals_for(v.engine_model)],
             "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",
@@ -246,7 +246,7 @@ class ChatOpen(BaseModel):
 
 class ChatMessage(BaseModel):
     message: str | None = None
-    action: str | None = None      # "diagnose" — the button «Получить результат диагностики»
+    action: str | None = None      # "diagnose" — «Получить результат диагностики» (code, R-19); "explain" — «Объяснить подробнее»
 
 
 class DraftConfirm(BaseModel):
@@ -312,7 +312,10 @@ async def chat_message(chat_id: str, body: ChatMessage):
     """The agent's answer as a stream of JSON lines: status, verdict, draft, ticket, answer, error."""
     chat = _chat(chat_id)
     if body.action == "diagnose":
-        text = f"Получи результат проверки {chat.session_id} и объясни его."
+        # R-19: the card by code, no model; the model comes with «Объяснить подробнее», a question or a ticket
+        return _detached(chat, agent().show_verdict(chat))
+    if body.action == "explain":
+        text = f"Получи результат проверки {chat.session_id} и объясни его подробнее."
     elif body.message and body.message.strip():
         text = body.message.strip()[:2000]
     else:

@@ -150,6 +150,12 @@ main { flex: 1; padding: 12px 12px 110px; }
 .verdict .more .why { margin-top: 6px; color: var(--muted); }
 .verdict .referral { margin-top: 10px; }
 .verdict .hist { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.verdict .pages { margin-top: 8px; font-size: 14px; } .verdict .pages b { font-weight: 600; }
+.chip.main { border-color: var(--accent); color: var(--accent); }
+details.tview { margin-top: 6px; } details.tview > summary { cursor: pointer; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+details.tview.kv > summary { color: var(--ink); }
+.tview-b { padding: 4px 0 8px; } .ticket.sent details.tview { padding: 0 14px 6px; } .tview-b .field { margin-top: 8px; }
+.frow .tk { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .verdict .hist b { color: var(--ink); font-weight: 600; }
 .verdict .referral pre { white-space: pre-wrap; font: inherit; font-size: 14px; color: var(--muted); background: var(--bg-3);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0 0; }
@@ -411,7 +417,7 @@ async function screenFleet() {
       <div class="rank">${S.fleetGroup === "normal" ? "" : i + 1}</div>
       <div class="main"><b>${esc(r.model || r.make || r.vehicle_type || "")} · ${esc(r.vehicle_id)}</b>
         <small>${esc(r.engine_model)} · гаражный ${esc(r.garage_no || "—")} · ${d(r.last_checked_at)}${r.anomaly_score != null ? " · оценка " + num(r.anomaly_score) : ""}</small>
-        <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <span class="tk">заявка ${esc(r.ticket_id)}</span>` : ""}</div></div>
+        <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <button class="tk" data-t="${esc(r.ticket_id)}">заявка ${esc(r.ticket_id)} ›</button>` : ""}</div></div>
       ${r.priority && S.fleetGroup !== "quarantine" ? `<span class="prio ${PR[r.priority]}">${PRIO[r.priority]}</span>` : ""}</div>`).join("")
     : `<div class="empty">Машин в этой группе нет</div>`;
   $app.innerHTML = bar("Состояние парка", "главный механик · по последней проверке", { back: "#/" }) + `<main>
@@ -423,6 +429,7 @@ async function screenFleet() {
   document.querySelector(".ftiles").addEventListener("click", e => {
     const b = e.target.closest("[data-g]"); if (b) { S.fleetGroup = b.dataset.g; screenFleet(); } });
   document.getElementById("flist").addEventListener("click", e => {
+    const tk = e.target.closest("[data-t]"); S.openTicket = tk ? tk.dataset.t : null;
     const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/fleet"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
 }
 
@@ -443,7 +450,7 @@ async function screenVehicle(id) {
       <div><b>${dt(s.checked_at)}</b> ${word}${what}${up}<br><small>${esc(s.session_id)}${s.anomaly_type ? " · " + esc(s.anomaly_type) : ""} · оценка ${num(s.anomaly_score)}</small></div></div>`;
   }).join("");
   const tickets = v.tickets.length ? v.tickets.map(t =>
-    `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</div>`).join("")
+    `<details class="tview kv" id="t-${esc(t.ticket_id)}" ${S.openTicket === t.ticket_id ? "open" : ""}><summary>${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc((t.anomaly_type || ""))} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</summary>${ticketView(t)}</details>`).join("")
     : `<div class="kv">Заявок по этой машине нет</div>`;
   $app.innerHTML = bar(`${vname(v)} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: S.backTo || "#/" }) + `<main>
     ${trendChart(v.sessions)}
@@ -451,6 +458,10 @@ async function screenVehicle(id) {
     <div class="section"><h3>Заявки</h3>${tickets}</div>
     <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div></main>
     <div class="cta"><button class="btn primary" id="go" ${S.session ? "" : "disabled"}>Получить результат диагностики ▶</button></div>`;
+  if (S.openTicket) {   // after route() has scrolled to the top
+    const id = "t-" + S.openTicket; S.openTicket = null;
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center" }), 60);
+  }
   document.getElementById("sess").addEventListener("click", e => {
     const r = e.target.closest("[data-s]"); if (!r) return; S.session = r.dataset.s; screenVehicle(id); });
   document.getElementById("go").addEventListener("click", async e => {
@@ -566,6 +577,7 @@ function verdictCard(v, open) {
     <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
     ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
     ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
+    ${branch === "anomaly" && (v.entry_pages || []).length ? `<div class="pages"><b>Где в руководстве:</b> ${v.entry_pages.map(p => refChip(p.manual, p.page, "", null)).join(" ")}</div>` : ""}
     ${(v.history || []).length ? `<div class="hist"><b>История машины.</b> ${v.history.map(esc).join(" ")}</div>` : ""}
     ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>${branch === "mismatch" ? "Скопировать рекомендацию" : "Скопировать рекомендацию на дефектовку"}</button>
       <pre data-ref>${esc(v.referral)}</pre></div>` : ""}
@@ -647,8 +659,9 @@ async function screenChat(id) {
     if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
   document.getElementById("quick").addEventListener("click", e => {
     const a = e.target.closest("[data-qa]"); if (a && !c.busy) { draftAction(a.dataset.qa); return; }
+    const x = e.target.closest("[data-x]"); if (x && !c.busy) { send({ action: x.dataset.x }, "Объяснить подробнее"); return; }
     const b = e.target.closest("[data-q]"); if (b && !c.busy) send({ message: b.dataset.q }, b.dataset.q); });
-  if (c.verdict && c.items.filter(i => i.kind === "agent").length === 1 && !c.items.some(i => i.kind !== "agent"))
+  if (c.verdict && c.items.filter(i => i.kind === "agent").length <= 1 && !c.items.some(i => i.kind !== "agent"))
     showVerdict(); else scrollDown();
 }
 function drawVerdict() {
@@ -685,13 +698,16 @@ function drawQuick() {
     el.innerHTML = `<button class="chip" data-qa="send">Отправить заявку</button><button class="chip" data-qa="edit">Изменить работы</button>`;
     return;
   }
-  if (v?.ticket_allowed) q.push("Оформить заявку на дефектовку");
-  if (v?.branch === "anomaly") q.push("Что проверить в первую очередь?", "Можно ли продолжать эксплуатацию?");
+  const explained = c.items.some(x => x.kind === "agent");
+  let html = v && !explained ? `<button class="chip main" data-x="explain">Объяснить подробнее</button>` : "";
+  const sent = Object.values(c.drafts || {}).some(d => d.sent);
+  if (v?.ticket_allowed && !sent) q.push("Оформить заявку на дефектовку");
+  if (v?.branch === "anomaly") q.push("Как проверить?", "Можно ли продолжать эксплуатацию?");
   if (v?.branch === "anomaly" && !v.ticket_allowed) q.push("Почему заявку нельзя оформить?");
   if (v && (v.branch === "check_failed" || v.branch === "unusable")) q.push("Почему без диагноза?");
   if (v?.branch === "normal") q.push("Когда следующая проверка?");
   if (v?.branch === "mismatch") q.push("Почему это ошибка модели?", "Что делать дальше?");
-  el.innerHTML = q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
+  el.innerHTML = html + q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
 }
 function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
 function setBusy(b) {
@@ -744,8 +760,11 @@ function onEvent(ev) {
     case "status": showStatus(ev.text); break;
     case "note": clearStatus(); push(h(`<div class="note">${esc(ev.text)}</div>`), "note"); break;
     case "verdict": c.verdict = ev.verdict; c.open = false; drawVerdict(); drawQuick();
-      if (statusEl) showStatus("разбираю результат…");  // the ML wait is over: wave → spinner
-      if (location.hash === "#/chat/" + c.id) screenChat(c.id); break;
+      // R-19: the card is the whole answer to the button; the model comes with «Объяснить подробнее»
+      if (statusEl && !c.diagnosing) showStatus("разбираю результат…");  // the ML wait is over: wave → spinner
+      if (c.diagnosing) clearStatus();
+      if (location.hash === "#/chat/" + c.id) screenChat(c.id);
+      if (c.diagnosing) showVerdict(); break;
     case "answer": {
       clearStatus(); const el = h(`<div class="msg agent">${renderAnswer(ev.text)}</div>`);
       if (c.turnDraft && !c.turnDraft.sent && !c.turnDraft.cancelled) {
@@ -765,7 +784,7 @@ async function send(body, shown) {
   const c = S.chat; if (c.busy) return;
   if (shown) push(h(`<div class="msg user">${esc(shown)}</div>`), "user");
   c.turnDraft = null; c.diagnosing = body.action === "diagnose";
-  setBusy(true); showStatus(body.action === "diagnose" ? "передаю агенту: получить результат диагностики…" : "агент думает…");
+  setBusy(true); showStatus(body.action === "diagnose" ? "запрашиваю результат проверки…" : "агент думает…");
   try { await stream(`/chats/${c.id}/messages`, body, onEvent); }
   catch (e) { clearStatus(); push(h(`<div class="err">${esc(e.message)}</div>`), "err"); }
   finally { clearStatus(); setBusy(false); c.diagnosing = false; }
@@ -783,7 +802,7 @@ function ticketCard(dr) {
   const draw = () => {
     if (st.sent) {
       el.className = "ticket sent";
-      el.innerHTML = `<div class="done">✓ Заявка ${esc(st.sent.ticket_id)} · ${dt(st.sent.created_at)}</div>`; return;
+      el.innerHTML = sentView(st.sent, { ...dr, ...st.edits }); return;   // the event carries what was sent
     }
     if (st.cancelled) { el.className = "ticket cancelled"; el.innerHTML = `<div class="th"><b>Черновик ${esc(dr.draft_id)} отменён</b></div>`; return; }
     const ops = val("operations"), parts = val("spare_parts"), proposed = dr.proposed_urgency || dr.urgency;
@@ -831,14 +850,32 @@ function ticketCard(dr) {
       else st.error = err.message;
     } finally { clearStatus(); setBusy(false); st.busy = false; if (!st.sent) draw(); }
   });
-  st.markSent = t => { st.sent = t; draw(); };
+  st.markSent = t => { st.sent = t; draw(); if (document.getElementById("quick")) drawQuick(); };
   st.redraw = draw;
   draw(); push(el, "ticket");
   return st;
 }
 function markSent(t) {
   const st = S.chat.drafts?.[t.draft_id];
-  if (st) st.markSent(t); else push(h(`<div class="ticket sent"><div class="done">✓ Заявка ${esc(t.ticket_id)} · ${dt(t.created_at)}</div></div>`), "ticket");
+  if (st) st.markSent(t); else push(h(`<div class="ticket sent">${sentView(t, t)}</div>`), "ticket");
+}
+// R-19 item 1: a sent ticket is not folded into one line — «Показать заявку» opens what went to TOiR
+function ticketView(t) {
+  const u = t.urgency, p = t.proposed_urgency;
+  const prio = `<span class="prio ${esc(u)}">${PRIO_LONG[u] || esc(u || "")}</span>` +
+    (p && p !== u ? ` <small>предложено правилами: ${esc((PRIO_LONG[p] || p).toLowerCase())}, механик выбрал другой</small>` : "");
+  const list = xs => xs && xs.length ? `<ol>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ol>` : "<div>—</div>";
+  return `<div class="tview-b">
+    <div class="field"><div class="lbl"><span>Приоритет</span></div>${prio}</div>
+    <div class="field"><div class="lbl"><span>Диагноз</span></div><div>${esc(t.conclusion || "")}</div></div>
+    <div class="field"><div class="lbl"><span>Работы</span></div>${list(t.operations)}</div>
+    <div class="field"><div class="lbl"><span>Запчасти</span></div>${list(t.spare_parts)}</div>
+    <div class="field"><div class="lbl"><span>Источники</span></div>${(t.references || []).map(r => `<div>${refChip(r.manual, r.pdf_page, "", null)}</div>`).join("") || "—"}</div>
+    <small>Проверка ${esc(t.session_id || "")} · ${esc(t.anomaly_type || "")}</small></div>`;
+}
+function sentView(t, body, open) {
+  return `<div class="done">✓ Заявка ${esc(t.ticket_id)} · ${dt(t.created_at)}</div>
+    <details class="tview" ${open ? "open" : ""}><summary>Показать заявку</summary>${ticketView({ ...body, ...t })}</details>`;
 }
 
 // ---- screen 6: manual page over the chat (FR-6) -----------------------------------------------

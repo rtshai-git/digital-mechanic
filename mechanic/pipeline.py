@@ -63,7 +63,7 @@ async def turn(agent: "Agent", chat: "Chat", text: str, role: str) -> AsyncItera
             yield ev
         return
     explain = role == "command" and text.startswith(DIAGNOSE)
-    if explain or chat.verdict is None:
+    if chat.verdict is None or (explain and not any(e.get("tool") == "diagnose" for e in chat.log)):
         async for ev in ensure_verdict(agent, chat, quiet=not explain):
             yield ev
     req = prepare(agent, chat, text, explain)

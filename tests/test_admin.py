@@ -114,7 +114,7 @@ def test_chat_restores_after_reload_and_turn_survives_disconnect(tmp_path, monke
     monkeypatch.setattr(app_module, "agent", lambda: ag)
     chat_id = c.post("/chats", json={"vehicle_id": "B418HK98", "session_id": "S-0009"}).json()["chat_id"]
 
-    with c.stream("POST", f"/chats/{chat_id}/messages", json={"action": "diagnose"}) as r:
+    with c.stream("POST", f"/chats/{chat_id}/messages", json={"action": "explain"}) as r:
         assert r.status_code == 200                 # the page goes away without reading the answer
     for _ in range(50):
         t = c.get(f"/chats/{chat_id}").json()
@@ -125,4 +125,49 @@ def test_chat_restores_after_reload_and_turn_survives_disconnect(tmp_path, monke
     assert [m["role"] for m in t["messages"]] == ["command", "assistant"]
     assert t["messages"][1]["text"] == "Ответ без чисел."
     assert c.get("/chats/C-9999").status_code == 404
+    c.__exit__(None, None, None)
+
+
+def test_diagnose_button_calls_no_model(tmp_path, monkeypatch):
+    """R-19: «Получить результат» — code calls diagnose and shows the card; the model is not called."""
+    import asyncio
+    from fastapi.testclient import TestClient
+    from mechanic.agent import Agent
+    from mechanic.fleet import Fleet
+    from mechanic.search import Searcher
+    from mechanic.store import Store
+    from mechanic.config import _find_vehicles
+    from pathlib import Path
+    if not (_find_vehicles(Path("data")).is_file() and Path("data/index/index.sqlite").is_file()):
+        pytest.skip("customer data or index not present")
+
+    class NoModel:
+        provider = "x"
+        def user(self, text): return {"role": "user", "content": text}
+        def tool_results(self, results): return []
+        async def step(self, *a): raise AssertionError("the model must not be called")
+
+    app_module, _ = _app(tmp_path, monkeypatch)
+    calls = []
+
+    async def fake_diag(self, chat):
+        calls.append(chat.session_id)
+        from mechanic.rules import evaluate
+        v = chat.vehicle
+        chat.verdict = evaluate(v.session(chat.session_id), v.engine_model, v.history_until(chat.session_id))
+        return "{}", False, [{"type": "verdict", "verdict": chat.verdict.as_dict()}]
+
+    monkeypatch.setattr(Agent, "_t_diagnose", fake_diag)
+    c = TestClient(app_module.app).__enter__()
+    ag = Agent(NoModel(), Fleet(_find_vehicles(Path("data"))), Searcher(Path("data/index"), use_vectors=False),
+               "http://127.0.0.1:9", "http://127.0.0.1:9", Store(tmp_path / "c.sqlite"))
+    monkeypatch.setattr(app_module, "agent", lambda: ag)
+    chat_id = c.post("/chats", json={"vehicle_id": "B418HK98", "session_id": "S-0009"}).json()["chat_id"]
+    lines = c.post(f"/chats/{chat_id}/messages", json={"action": "diagnose"}).text.splitlines()
+    import json as _j
+    types = [_j.loads(x)["type"] for x in lines if x.strip()]
+    assert "verdict" in types and "answer" not in types and "error" not in types and calls == ["S-0009"]
+    chat = ag.get_chat(chat_id)
+    assert "Код вызвал инструмент diagnose" in chat.history[-1]["content"]
+    assert [m["role"] for m in c.get(f"/chats/{chat_id}").json()["messages"]] == ["command"]
     c.__exit__(None, None, None)

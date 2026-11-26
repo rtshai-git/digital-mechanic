@@ -27,7 +27,10 @@ evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
 SCENARIOS = {
-    "s1": ("B418HK98", "S-0009", ["@diagnose", "Да, оформи заявку на дефектовку", "да, отправляй"]),
+    # С1 since R-19: the card by code, then «Объяснить подробнее», then the ticket
+    "s1": ("B418HK98", "S-0009", ["@diagnose", "@explain", "Да, оформи заявку на дефектовку", "да, отправляй"]),
+    # С1, shortest: the card, then straight to the ticket
+    "s1short": ("B418HK98", "S-0009", ["@diagnose", "Да, оформи заявку на дефектовку", "да, отправляй"]),
     "s2": ("B418HK98", "S-0009", ["Можно ли своим ходом перегнать машину на базу?",
                                   "Какой зазор клапанов ставить?"]),
     "s3": ("P456AT178", "S-0003", ["@diagnose", "а может это стук подшипников, вчера стучало"]),
@@ -51,15 +54,18 @@ async def run(agent, vid, sid, turns, model):
     print(f"\n######## {vid} {sid} ({chat.vehicle.engine_model})")
     timeline = []
     for t in turns:
-        text = f"Получи результат проверки {sid} и объясни его." if t == "@diagnose" else t
+        # @diagnose — the button «Получить результат»: code only (R-19); @explain — «Объяснить подробнее»
+        text = {"@diagnose": "[кнопка] Получить результат диагностики",
+                "@explain": f"Получи результат проверки {sid} и объясни его подробнее."}.get(t, t)
         print(f"\n>>> {text}")
         t0 = time.time()
         mark = len(chat.log)
-        role = "command" if t == "@diagnose" else "user"
-        async for ev in agent.send(chat, text, role):
+        role = "command" if t.startswith("@") else "user"
+        events = agent.show_verdict(chat) if t == "@diagnose" else agent.send(chat, text, role)
+        async for ev in events:
             if ev["type"] == "verdict":
                 v = ev["verdict"]
-                print(f"  [verdict] {v['branch']} {v['anomaly_type']} {v['priority']} | {v['why']}")
+                print(f"  [verdict] {v['branch']} {v['anomaly_type']} {v['priority']} ({time.time() - t0:.1f} s) | {v['why']}")
             elif ev["type"] == "draft":
                 print("  [draft]", json.dumps(ev["draft"], ensure_ascii=False))
             elif ev["type"] in ("status", "note", "error", "ticket"):
