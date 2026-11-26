@@ -179,6 +179,35 @@ def finish(agent: "Agent", chat: "Chat", text: str, final: str) -> dict:
 
 # -- the ticket by template -------------------------------------------------------------------
 
+_GENERIC = re.compile(r"^(причины неисправност\w*|неисправност\w*|возможные неисправност\w*|устройство и обслуживание|"
+                      r"и методы их устранения)$", re.IGNORECASE)
+_ACTION = re.compile(r"^(регулировк|установк|сняти|проверк|замен|разборк|сборк|ремонт|промывк|очистк|затяжк)",
+                     re.IGNORECASE)
+_TABLE = re.compile(r"возможн\w+ неисправн|причин\w* неисправн|способ\w* устранен|метод\w* устранен|"
+                    r"неисправност\w*\s+причин", re.IGNORECASE)
+
+
+def operation(page: dict, node: str = "") -> str:
+    """A work line for a page of the fault matrix (#20). The index's section is used only when it reads
+    as a real title: the parser's sections are often a cut word («Двигатель не разви»), a caps tail
+    of a two-line heading («ВПРЫСКИВАНИЯ ТОПЛИВА»), a generic label or a sentence of the body text.
+    Otherwise an honest generic line by the kind of page."""
+    sec = (page.get("section") or "").strip().rstrip("*").strip()
+    text = page.get("text") or ""
+    words = sec.split()
+    good = (12 <= len(sec) <= 80 and not sec.isupper() and not sec.endswith((".", ":", ",", "–", "-"))
+            and sec[:1].isupper() and not _GENERIC.match(sec) and len(words) >= 2
+            and len(words[-1]) > 2 and re.search(rf"(?<!\w){re.escape(words[-1])}(?!\w)", text) is not None)
+    # always an action; a good title only says which part of the page
+    if _TABLE.search(text) or _TABLE.search(sec):
+        return "Найти причину по таблице неисправностей и устранить" + (f" («{sec}»)" if good else "")
+    if good and _ACTION.match(sec):                  # «Регулировка тепловых зазоров…» is already a work
+        return sec
+    if good:
+        return f"Проверить по руководству: {sec[:1].lower() + sec[1:]}"
+    return "Проверка и регулировка по процедуре руководства" + (f": {node.lower()}" if node else "")
+
+
 def template(agent: "Agent", chat: "Chat") -> dict:
     """Draft fields from the verdict and the fault matrix entry pages (docs/ticket.md)."""
     v = chat.verdict
@@ -187,9 +216,8 @@ def template(agent: "Agent", chat: "Chat") -> dict:
     ops = [f"Дефектовка по признаку «{title}»: подтвердить источник звука на месте"]
     refs = []
     for p in v.entry_pages:
-        page = agent.search.page(p["doc"], p["page"])
-        section = (page or {}).get("section") or ""
-        ops.append(f"{section or 'Проверка и устранение'} — по {MANUALS[p['doc']].manual}, стр. {p['page']}")
+        page = agent.search.page(p["doc"], p["page"]) or {}
+        ops.append(f"{operation(page, title)} — по {MANUALS[p['doc']].manual}, стр. {p['page']}")
         refs.append({"doc": p["doc"], "page": p["page"]})
         chat.seen.add((p["doc"], p["page"]))
     # "why" already names the code and its title: «F01 «Клапанный механизм» — серьёзная …; оценка …».

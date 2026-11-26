@@ -133,3 +133,19 @@ def test_confirm_by_words_submits(monkeypatch):
     monkeypatch.setattr("mechanic.tickets.create_ticket", fake_toir)
     ev = run(agent, chat, "да, отправляй")
     assert [e for e in ev if e["type"] == "ticket"] and llm.calls == []
+
+
+def test_template_operations_never_carry_a_broken_title():
+    """#20: the index's section is used only when it reads as a real title."""
+    from mechanic.pipeline import operation
+    table = "Неисправность Причина Способ устранения Двигатель не развивает полной мощности ..."
+    assert operation({"section": "Двигатель не разви", "text": table}) == \
+        "Найти причину по таблице неисправностей и устранить"
+    assert operation({"section": "ВПРЫСКИВАНИЯ ТОПЛИВА", "text": "текст процедуры"}) == \
+        "Проверка и регулировка по процедуре руководства"
+    assert operation({"section": "Регулировка тепловых зазоров в приводе клапанов",
+                      "text": "... в приводе клапанов ..."}) == "Регулировка тепловых зазоров в приводе клапанов"
+    assert operation({"section": "Повышенный расход масла", "text": "Причины неисправности ... Повышенный расход масла"}) \
+        == "Найти причину по таблице неисправностей и устранить («Повышенный расход масла»)"
+    assert operation({"section": "Впускные и выпускные клапаны изготовлены из жаропрочной стали.", "text": "x"}) == \
+        "Проверка и регулировка по процедуре руководства"
