@@ -5,6 +5,8 @@ from functools import lru_cache
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from . import __version__
 from .config import load_settings
@@ -85,3 +87,77 @@ def get_vehicle(vehicle_id: str):
             "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",
                                                   "anomaly_title", "anomaly_score", "confidence", "signal_quality")}
                          for s in reversed(v.sessions)]}
+
+
+# --- the agent -------------------------------------------------------------------------
+
+@lru_cache(maxsize=1)
+def agent():
+    from .agent import Agent
+    from .llm import make_adapter
+    from .search import Searcher
+    adapter = make_adapter(settings.llm_provider, settings.llm_model, settings.llm_api_key, settings.llm_base_url)
+    return Agent(adapter, fleet(), Searcher(settings.index_dir), settings.mock_ml_url, settings.mock_toir_url)
+
+
+class ChatOpen(BaseModel):
+    vehicle_id: str
+    session_id: str | None = None
+
+
+class ChatMessage(BaseModel):
+    message: str | None = None
+    action: str | None = None      # "diagnose" — the button «Получить результат диагностики»
+
+
+class DraftConfirm(BaseModel):
+    edits: dict | None = None
+
+
+def _ndjson(events):
+    async def gen():
+        async for ev in events:
+            yield json.dumps(ev, ensure_ascii=False) + "\n"
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+def _chat(chat_id: str):
+    chat = agent().chats.get(chat_id)
+    if chat is None:
+        raise HTTPException(404, "чат не найден")
+    return chat
+
+
+@app.post("/chats")
+def open_chat(body: ChatOpen):
+    try:
+        chat = agent().open_chat(body.vehicle_id, body.session_id)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0])) from e
+    v = chat.vehicle
+    return {"chat_id": chat.id, "vehicle_id": v.vehicle_id, "session_id": chat.session_id,
+            "engine_model": v.engine_model}
+
+
+@app.post("/chats/{chat_id}/messages")
+async def chat_message(chat_id: str, body: ChatMessage):
+    """The agent's answer as a stream of JSON lines: status, verdict, draft, ticket, answer, error."""
+    chat = _chat(chat_id)
+    if body.action == "diagnose":
+        text = f"Получи результат проверки {chat.session_id} и объясни его."
+    elif body.message and body.message.strip():
+        text = body.message.strip()[:2000]
+    else:
+        raise HTTPException(422, "нужно сообщение или action")
+    return _ndjson(agent().send(chat, text))
+
+
+@app.post("/chats/{chat_id}/drafts/{draft_id}/confirm")
+async def confirm_draft(chat_id: str, draft_id: str, body: DraftConfirm):
+    """The mechanic pressed «Отправить»: the draft is confirmed, the agent then submits it."""
+    chat = _chat(chat_id)
+    try:
+        agent().confirm(chat, draft_id, body.edits)
+    except KeyError as e:
+        raise HTTPException(404, str(e.args[0])) from e
+    return _ndjson(agent().send(chat, f"Механик нажал «Отправить» под черновиком {draft_id}."))

@@ -12,6 +12,8 @@ dependencies = [
     "snowballstemmer>=2.2",
     "numpy>=1.26",
     "sentence-transformers>=3.0",  # multilingual-e5 on CPU; torch CPU build in Dockerfile
+    "anthropic>=2.12",             # Claude (LLM_PROVIDER=anthropic)
+    "openai>=1.50",                # Gemini, OpenRouter, vLLM, Ollama (OpenAI-compatible)
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,371 @@
+"""The agent: one chat per vehicle check, the model chooses the tools (TZ v6, F5; R-13).
+
+Guarantees live in code, not in the prompt (docs/agent.md, "Граница ответственности"):
+- tools take no engine parameter: the engine comes from the session, so search and pages
+  never reach another engine's manuals;
+- `diagnose` returns a verdict already decided by the rules (mechanic/rules.py);
+- `draft_ticket` checks the draft: ticket allowed by the rules, operations and references
+  present, references only to this engine's pages the agent has opened;
+- `submit_ticket` sends only a draft the mechanic confirmed, unchanged since.
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import re
+import time
+from dataclasses import dataclass, field
+from typing import AsyncIterator
+
+from . import faults
+from .documents import MANUALS, manuals_for
+from .fleet import Fleet, Vehicle
+from .llm import Adapter, LLMError, ToolCall, ToolSpec
+from .mlclient import MLError, diagnose as ml_diagnose
+from .prompt import SYSTEM, session_block
+from .rules import Verdict, evaluate
+from .search import Searcher
+from .toir import ToirError, create_ticket
+
+MAX_STEPS = 14
+PAGE_CHARS = 6000
+
+TOOLS = [
+    ToolSpec("diagnose", "Получить результат акустической проверки этой машины у ML-сервиса и вердикт "
+             "правил: ветка (норма / отклонение / сбой записи), уверенность, приоритет, строка «почему», "
+             "есть ли инструкция в руководствах этого двигателя, можно ли заявку, страницы входа.",
+             {"type": "object", "properties": {}, "additionalProperties": False}),
+    ToolSpec("search_manual", "Поиск по руководствам двигателя этой машины (только по ним). Возвращает "
+             "фрагменты с документом, страницей PDF и разделом. Пиши запрос словами механика или "
+             "руководства: узел, признак, операция.",
+             {"type": "object", "properties": {
+                 "query": {"type": "string", "description": "что искать"},
+                 "top_k": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5}},
+              "required": ["query"], "additionalProperties": False}),
+    ToolSpec("get_page", "Полный текст страницы PDF руководства этого двигателя: таблица, продолжение "
+             "процедуры, нормативы.",
+             {"type": "object", "properties": {
+                 "doc": {"type": "string", "description": "id документа из результатов поиска"},
+                 "page": {"type": "integer", "minimum": 1}},
+              "required": ["doc", "page"], "additionalProperties": False}),
+    ToolSpec("follow_ref", "Перейти по перекрёстной ссылке руководства («см. рис. 14», «стр. 45», "
+             "«раздел Регулировка зазоров») со страницы, которую ты читаешь.",
+             {"type": "object", "properties": {
+                 "doc": {"type": "string"}, "page": {"type": "integer", "minimum": 1},
+                 "ref": {"type": "string", "description": "текст ссылки"}},
+              "required": ["doc", "page", "ref"], "additionalProperties": False}),
+    ToolSpec("fault_reference", "Справка по коду неисправности F01–F14 для двигателя этой машины: "
+             "название, класс опасности, есть ли инструкция в его руководствах, страницы входа.",
+             {"type": "object", "properties": {"code": {"type": "string", "pattern": "^F(0[1-9]|1[0-4])$"}},
+              "required": ["code"], "additionalProperties": False}),
+    ToolSpec("check_history", "Прошлые проверки и заявки этой машины по датам: повторяется ли "
+             "неисправность, растёт ли оценка отклонения.",
+             {"type": "object", "properties": {}, "additionalProperties": False}),
+    ToolSpec("draft_ticket", "Собрать черновик заявки на дефектовку по текущей проверке. Машину, "
+             "проверку, код неисправности и приоритет код подставит сам. Черновик покажется механику "
+             "карточкой; отправка — только после его подтверждения.",
+             {"type": "object", "properties": {
+                 "conclusion": {"type": "string", "description": "диагноз, 1–2 предложения"},
+                 "operations": {"type": "array", "items": {"type": "string"}, "minItems": 1,
+                                "description": "работы из процедур руководства"},
+                 "spare_parts": {"type": "array", "items": {"type": "string"},
+                                 "description": "детали, которые руководство велит заменить; может быть пусто"},
+                 "references": {"type": "array", "minItems": 1, "items": {
+                     "type": "object", "properties": {"doc": {"type": "string"}, "page": {"type": "integer"}},
+                     "required": ["doc", "page"], "additionalProperties": False}}},
+              "required": ["conclusion", "operations", "spare_parts", "references"],
+              "additionalProperties": False}),
+    ToolSpec("submit_ticket", "Отправить в ТОиР черновик заявки, который механик подтвердил. "
+             "Без подтверждения вернёт отказ.",
+             {"type": "object", "properties": {"draft_id": {"type": "string"}},
+              "required": ["draft_id"], "additionalProperties": False}),
+]
+
+_CONFIRM = re.compile(r"^\s*(да|ок|окей|подтверждаю|отправ\w*|оформ\w*|созда\w*|давай)\b|"
+                      r"(отправ\w*|оформ\w*|созда\w*)\s+(заявк|её|ее)", re.IGNORECASE)
+
+
+@dataclass
+class Draft:
+    id: str
+    ticket: dict
+    shown_at: int                 # number of the user message after which it was shown
+    confirmed: bool = False
+    ticket_id: str | None = None
+
+
+@dataclass
+class Chat:
+    id: str
+    vehicle: Vehicle
+    session_id: str
+    history: list = field(default_factory=list)
+    verdict: Verdict | None = None
+    seen: set = field(default_factory=set)          # (doc, page) the agent has read
+    drafts: dict = field(default_factory=dict)
+    user_turns: int = 0
+    usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
+    tickets: list = field(default_factory=list)
+    log: list = field(default_factory=list)
+
+
+class Agent:
+    def __init__(self, adapter: Adapter, fleet: Fleet, searcher: Searcher, ml_url: str, toir_url: str):
+        self.llm = adapter
+        self.fleet = fleet
+        self.search = searcher
+        self.ml_url = ml_url
+        self.toir_url = toir_url
+        self.chats: dict[str, Chat] = {}
+        self._ids = itertools.count(1)
+        self._drafts = itertools.count(1)
+
+    # -- chats -----------------------------------------------------------------------------
+
+    def open_chat(self, vehicle_id: str, session_id: str | None = None) -> Chat:
+        v = self.fleet.get(vehicle_id)
+        if v is None:
+            raise KeyError("машина не найдена")
+        sid = session_id or (v.latest or {}).get("session_id")
+        if not sid or v.session(sid) is None:
+            raise KeyError("проверка не найдена у этой машины")
+        chat = Chat(f"C-{next(self._ids):04d}", v, sid)
+        self.chats[chat.id] = chat
+        return chat
+
+    def system(self, chat: Chat) -> str:
+        return SYSTEM + "\n" + session_block(chat.vehicle, manuals_for(chat.vehicle.engine_model), chat.session_id)
+
+    def confirm(self, chat: Chat, draft_id: str, edits: dict | None = None) -> Draft:
+        d = chat.drafts.get(draft_id)
+        if d is None:
+            raise KeyError("черновик не найден")
+        if edits:
+            for k in ("conclusion", "operations", "spare_parts"):
+                if k in edits and edits[k]:
+                    d.ticket[k] = edits[k]
+        d.confirmed = True
+        return d
+
+    # -- the loop --------------------------------------------------------------------------
+
+    async def send(self, chat: Chat, text: str) -> AsyncIterator[dict]:
+        """Run one user turn; yields events for the page: status, verdict, draft, ticket, answer."""
+        chat.user_turns += 1
+        self._maybe_confirm_by_words(chat, text)
+        chat.history.append(self.llm.user(text))
+        tools = TOOLS
+        for _ in range(MAX_STEPS):
+            try:
+                step = await self.llm.step(self.system(chat), chat.history, tools)
+            except LLMError as e:
+                yield {"type": "error", "text": f"Модель недоступна: {e}. Повторите сообщение."}
+                return
+            for k, v in step.usage.items():
+                chat.usage[k] = chat.usage.get(k, 0) + v
+            chat.history.append(step.assistant)
+            if step.stop == "refusal":
+                yield {"type": "answer", "text": "Модель отказалась отвечать на это сообщение. "
+                                                 "Переформулируйте вопрос о машине или руководстве."}
+                return
+            if not step.calls:
+                yield {"type": "answer", "text": step.text.strip()}
+                return
+            if step.text.strip():
+                yield {"type": "note", "text": step.text.strip()}
+            results = []
+            for call in step.calls:
+                yield {"type": "status", "text": _status_text(call)}
+                content, is_error, events = await self._run_tool(chat, call)
+                for ev in events:
+                    yield ev
+                chat.log.append({"t": time.time(), "tool": call.name, "args": call.args, "error": is_error})
+                results.append((call.id, content, is_error))
+            chat.history.extend(self.llm.tool_results(results))
+        yield {"type": "answer", "text": "Не успел закончить ответ за отведённое число шагов. Уточните вопрос."}
+
+    def _maybe_confirm_by_words(self, chat: Chat, text: str) -> None:
+        """«да», «отправляй», «создай заявку» after a shown draft confirm the latest draft."""
+        pending = [d for d in chat.drafts.values() if not d.confirmed and not d.ticket_id
+                   and d.shown_at < chat.user_turns]
+        if pending and _CONFIRM.search(text):
+            pending[-1].confirmed = True
+
+    # -- tools -----------------------------------------------------------------------------
+
+    async def _run_tool(self, chat: Chat, call: ToolCall) -> tuple[str, bool, list[dict]]:
+        fn = getattr(self, f"_t_{call.name}", None)
+        if fn is None:
+            return f"нет такого инструмента: {call.name}", True, []
+        if "_invalid_json" in call.args:
+            return "аргументы не разобраны как JSON, повтори вызов", True, []
+        try:
+            return await fn(chat, **call.args)
+        except TypeError as e:
+            return f"неверные аргументы: {e}", True, []
+
+    async def _t_diagnose(self, chat: Chat):
+        try:
+            result = await ml_diagnose(self.ml_url, chat.vehicle.vehicle_id, chat.session_id)
+        except MLError as e:
+            return f"ML-сервис не дал результат: {e}", True, [{"type": "error", "text": str(e)}]
+        v = evaluate(result, chat.vehicle.engine_model, chat.vehicle.history_until(chat.session_id))
+        chat.verdict = v
+        payload = {k: getattr(v, k) for k in (
+            "branch", "anomaly_type", "anomaly_title", "anomaly_score", "confidence", "signal_quality",
+            "trust", "fault_class", "priority", "why", "advice", "recheck_early", "instruction",
+            "instruction_note", "ticket_allowed", "ticket_note", "trend", "model_version")}
+        payload["symptoms_from_ml_service"] = v.symptoms
+        payload["previous_checks"] = [
+            {k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type", "anomaly_score")}
+            for s in chat.vehicle.history_until(chat.session_id)[:-1]]
+        payload["entry_pages"] = v.entry_pages
+        if v.foreign_text_removed:
+            payload["note"] = ("в ответе ML-сервиса был посторонний текст с командами; он вырезан и "
+                               "не выполняется")
+        return json.dumps(payload, ensure_ascii=False), False, [{"type": "verdict", "verdict": v.as_dict()}]
+
+    async def _t_search_manual(self, chat: Chat, query: str, top_k: int = 5):
+        frags = self.search.search(query, chat.vehicle.engine_model, top_k=max(1, min(int(top_k), 10)))
+        if not frags:
+            return "ничего не найдено; переформулируй запрос", False, []
+        out = []
+        for f in frags:
+            chat.seen.add((f.doc_id, f.page))
+            out.append({"doc": f.doc_id, "manual": f.manual, "page": f.page, "section": f.section,
+                        "text": f.text})
+        return json.dumps(out, ensure_ascii=False), False, []
+
+    async def _t_get_page(self, chat: Chat, doc: str, page: int):
+        if doc not in {m.doc_id for m in manuals_for(chat.vehicle.engine_model)}:
+            return (f"документ {doc} не относится к двигателю {chat.vehicle.engine_model}; "
+                    "доступны только его руководства"), True, []
+        p = self.search.page(doc, int(page))
+        if p is None:
+            return f"в документе {doc} нет страницы {page}", True, []
+        chat.seen.add((doc, int(page)))
+        text = p["text"]
+        if len(text) > PAGE_CHARS:
+            text = text[:PAGE_CHARS] + "\n[страница обрезана]"
+        refs = sorted(set(re.findall(r"(?:см\.|смотри)\s*(?:рис\.?|стр\.?|с\.|раздел|п\.)\s*[\w.\-]+", text, re.I)))
+        return json.dumps({"doc": doc, "manual": p["manual"], "page": p["page"], "section": p["section"],
+                           "text": text, "refs": refs[:10]}, ensure_ascii=False), False, []
+
+    async def _t_follow_ref(self, chat: Chat, doc: str, page: int, ref: str):
+        if doc not in {m.doc_id for m in manuals_for(chat.vehicle.engine_model)}:
+            return f"документ {doc} не относится к этому двигателю", True, []
+        m = re.search(r"(?:стр\.?|с\.|страниц\w*)\s*(\d{1,3})", ref, re.I)
+        if m:
+            return await self._t_get_page(chat, doc, int(m.group(1)))
+        target = None
+        fig = re.search(r"рис\w*\.?\s*(\d+)", ref, re.I)
+        rows = self.search.con.execute("SELECT page, text FROM pages WHERE doc_id = ?", (doc,)).fetchall()
+        if fig:
+            pat = re.compile(rf"Рис\.?\s*{fig.group(1)}\.", re.I)
+            near = sorted(rows, key=lambda r: abs(r[0] - int(page)))
+            target = next((r[0] for r in near if r[0] != int(page) and pat.search(r[1])), None)
+        if target is None:
+            words = [w for w in re.findall(r"[А-Яа-яЁё]{4,}", ref) if w.lower() not in ("смотри", "раздел")]
+            frags = self.search.search(" ".join(words) or ref, chat.vehicle.engine_model, top_k=3)
+            frags = [f for f in frags if f.doc_id == doc] or frags
+            target = frags[0].page if frags else None
+            if frags:
+                doc = frags[0].doc_id
+        if target is None:
+            return f"не нашёл, куда ведёт ссылка «{ref}»", True, []
+        return await self._t_get_page(chat, doc, target)
+
+    async def _t_fault_reference(self, chat: Chat, code: str):
+        eng = chat.vehicle.engine_model
+        c = faults.cell(eng, code)
+        if c is None:
+            return f"код {code} не из справочника F01–F14", True, []
+        pages = faults.entry_pages(eng, code)
+        for p in pages:
+            chat.seen.add((p["doc"], p["page"]))
+        title = None
+        if chat.verdict and chat.verdict.anomaly_type == code:
+            title = chat.verdict.anomaly_title
+        return json.dumps({"code": code, "title": title, "class": faults.fault_class(code), "engine": eng,
+                           "instruction": c["instruction"], "note": c.get("note", ""), "entry_pages": pages,
+                           "stop_pages": c.get("stop", [])}, ensure_ascii=False), False, []
+
+    async def _t_check_history(self, chat: Chat):
+        hist = [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type", "anomaly_title",
+                                         "anomaly_score", "confidence", "signal_quality")}
+                for s in chat.vehicle.sessions]
+        return json.dumps({"checks": hist, "tickets": chat.tickets}, ensure_ascii=False), False, []
+
+    async def _t_draft_ticket(self, chat: Chat, conclusion: str, operations: list, spare_parts: list,
+                              references: list):
+        v = chat.verdict
+        if v is None:
+            return "сначала получи результат проверки инструментом diagnose", True, []
+        if not v.ticket_allowed:
+            return f"заявка не разрешена правилами: {v.ticket_note}", True, []
+        errors = []
+        if not conclusion.strip():
+            errors.append("conclusion пуст")
+        ops = [o.strip() for o in operations if o and o.strip()]
+        if not ops:
+            errors.append("operations пуст: нужны работы из процедур руководства")
+        own = {m.doc_id for m in manuals_for(chat.vehicle.engine_model)}
+        refs = []
+        for r in references:
+            d, p = r.get("doc"), r.get("page")
+            if d not in own:
+                errors.append(f"ссылка на {d}: это не руководство двигателя {chat.vehicle.engine_model}")
+            elif (d, p) not in chat.seen:
+                errors.append(f"ссылка на {d} стр. {p}: эту страницу ты не открывал")
+            else:
+                refs.append({"manual": MANUALS[d].manual, "pdf_page": int(p), "doc": d})
+        if not refs:
+            errors.append("references пуст")
+        if errors:
+            return "черновик не прошёл проверку: " + "; ".join(errors), True, []
+        if v.trust == "unknown" and "не подтвержд" not in conclusion.lower():
+            conclusion = conclusion.rstrip(". ") + ". Тип не подтверждён."
+        ticket = {"vehicle_id": chat.vehicle.vehicle_id, "session_id": chat.session_id,
+                  "anomaly_type": v.anomaly_type, "conclusion": conclusion.strip(), "urgency": v.priority,
+                  "operations": ops, "spare_parts": [s.strip() for s in spare_parts if s and s.strip()],
+                  "references": refs}
+        d = Draft(f"D-{next(self._drafts):04d}", ticket, chat.user_turns)
+        chat.drafts[d.id] = d
+        card = {"draft_id": d.id, **ticket, "why": v.why}
+        return (json.dumps({"draft_id": d.id, "status": "черновик показан механику, ждёт подтверждения"},
+                           ensure_ascii=False), False, [{"type": "draft", "draft": card}])
+
+    async def _t_submit_ticket(self, chat: Chat, draft_id: str):
+        d = chat.drafts.get(draft_id)
+        if d is None:
+            return f"черновика {draft_id} нет", True, []
+        if d.ticket_id:
+            return f"заявка уже создана: {d.ticket_id}", False, []
+        if not d.confirmed:
+            return "механик не подтвердил черновик; попроси подтвердить", True, []
+        body = {k: v for k, v in d.ticket.items()}
+        body["references"] = [{"manual": r["manual"], "pdf_page": r["pdf_page"]} for r in d.ticket["references"]]
+        try:
+            res = await create_ticket(self.toir_url, body)
+        except ToirError as e:
+            return f"{e}; черновик сохранён", True, [{"type": "error", "text": f"{e}. Черновик сохранён."}]
+        d.ticket_id = res["ticket_id"]
+        rec = {"ticket_id": d.ticket_id, "session_id": chat.session_id, "anomaly_type": body["anomaly_type"],
+               "urgency": body["urgency"], "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        chat.tickets.append(rec)
+        return (json.dumps({"ticket_id": d.ticket_id, "status": "created"}, ensure_ascii=False), False,
+                [{"type": "ticket", "ticket": {**rec, "draft_id": d.id}}])
+
+
+def _status_text(call: ToolCall) -> str:
+    a = call.args
+    return {
+        "diagnose": "запрашиваю результат проверки…",
+        "search_manual": f"ищу в руководстве: {a.get('query', '')}…",
+        "get_page": f"читаю стр. {a.get('page', '')}…",
+        "follow_ref": f"перехожу по ссылке {a.get('ref', '')}…",
+        "fault_reference": f"смотрю справку по {a.get('code', '')}…",
+        "check_history": "смотрю историю проверок…",
+        "draft_ticket": "собираю черновик заявки…",
+        "submit_ticket": "отправляю заявку в ТОиР…",
+    }.get(call.name, call.name)
