@@ -1,12 +1,15 @@
 """Digital Mechanic API service."""
 import json
 
+from functools import lru_cache
+
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from . import __version__
 from .config import load_settings
-from .documents import MANUALS, manual_path
+from .documents import MANUALS, manual_path, manuals_for
+from .fleet import Fleet
 
 settings = load_settings()
 
@@ -59,3 +62,26 @@ async def health():
         "llm": {"provider": settings.llm_provider, "model": settings.llm_model,
                 "key": bool(settings.llm_api_key)},
     }
+
+
+@lru_cache(maxsize=1)
+def fleet() -> Fleet:
+    return Fleet(settings.vehicles_path)
+
+
+@app.get("/vehicles")
+def list_vehicles():
+    """The fleet with the status of each vehicle's latest check."""
+    return [v.summary() for v in fleet().vehicles.values()]
+
+
+@app.get("/vehicles/{vehicle_id}")
+def get_vehicle(vehicle_id: str):
+    v = fleet().get(vehicle_id)
+    if v is None:
+        raise HTTPException(404, "машина не найдена")
+    return {**v.summary(),
+            "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title} for m in manuals_for(v.engine_model)],
+            "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",
+                                                  "anomaly_title", "anomaly_score", "confidence", "signal_quality")}
+                         for s in reversed(v.sessions)]}

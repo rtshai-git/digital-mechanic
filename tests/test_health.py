@@ -27,3 +27,23 @@ def test_unknown_engine_gets_no_manuals():
     from mechanic.documents import manuals_for
     assert manuals_for("КАМАЗ-740") == []
     assert [m.manual for m in manuals_for("ЗМЗ-40904.10")] == [m.manual for m in manuals_for("ЗМЗ-40905.10")]
+
+
+def test_vehicles_endpoints():
+    from pathlib import Path
+
+    import pytest
+    from mechanic.config import _find_vehicles
+    if not _find_vehicles(Path("data")).is_file():
+        pytest.skip("customer data not present")
+    import importlib, os
+    os.environ["DATA_DIR"] = "data"
+    import mechanic.app as app_module
+    importlib.reload(app_module)
+    c = TestClient(app_module.app)
+    fleet = c.get("/vehicles").json()
+    assert len(fleet) == 50
+    v = c.get("/vehicles/B418HK98").json()
+    assert v["engine_model"] == "ЯМЗ-236М2" and v["sessions"][0]["session_id"] == "S-0009"
+    assert [m["manual"] for m in v["manuals"]] == ["236-3902150-Б РЭ", "236.01.01 РК"]
+    assert c.get("/vehicles/NOPE").status_code == 404

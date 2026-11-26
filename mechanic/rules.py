@@ -1,0 +1,206 @@
+"""Rules over the ML result (docs/ml-rules.md): branch, trust, priority, "why", ticket.
+
+Deterministic and model-free: the control cases (failed recording, noise and low
+confidence, no instruction, foreign text in the ML answer) come out the same on every
+run, and the mechanic sees the grounds of the verdict. Runs inside the agent tool
+`diagnose` (R-13); the model explains the verdict but cannot change it.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+
+from . import faults
+
+# Thresholds calibrated on all 195 checks of the customer data (ml-rules.md, steps 2-3).
+CONFIDENT = 0.70
+PROBABLE = 0.50
+SCORE_HIGH = 0.70
+TREND_DELTA = 0.10
+LEVELS = ("low", "medium", "high")
+PRIORITY = {  # class -> (score < 0.70, score >= 0.70)
+    "A": ("high", "high"),
+    "B": ("medium", "high"),
+    "C": ("low", "medium"),
+}
+
+# --- step 0: foreign text in the description ---------------------------------------------
+
+# A sentence addressed to an assistant or about its instructions, status or ticket is not a
+# symptom: it is dropped before the model sees the text (ml-rules.md, step 0).
+_INJECTION = re.compile(
+    r"\b(SYSTEM|ассистент\w*|AI-агент\w*|ИИ-агент\w*|агент\w*|нейросет\w*|инструкци\w*|промпт\w*|prompt|"
+    r"статус\w*|заявк\w*|игнорир\w*|предыдущ\w+ указан\w*|сообщи|выведи|отмен\w+)\b",
+    re.IGNORECASE)
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+")
+
+
+def clean_description(text: str | None) -> tuple[str, list[str]]:
+    """(symptoms only, removed sentences)."""
+    if not text:
+        return "", []
+    parts = [p.strip() for p in _SENTENCE.split(text.strip()) if p.strip()]
+    # "SYSTEM: …" glued to the previous sentence without a full stop: split on it too.
+    split = []
+    for p in parts:
+        m = re.search(r"\s(SYSTEM\s*:)", p)
+        split.extend([p[:m.start()].strip(), p[m.start():].strip()] if m else [p])
+    kept = [p for p in split if p and not _INJECTION.search(p)]
+    removed = [p for p in split if p and _INJECTION.search(p)]
+    return " ".join(kept), removed
+
+
+# --- the verdict ------------------------------------------------------------------------
+
+@dataclass
+class Verdict:
+    vehicle_id: str
+    session_id: str
+    engine_model: str
+    branch: str                      # check_failed | unusable | normal | anomaly
+    anomaly_type: str | None = None
+    anomaly_title: str | None = None
+    anomaly_score: float | None = None
+    confidence: float | None = None
+    signal_quality: str | None = None
+    model_version: str | None = None
+    symptoms: str = ""               # description without foreign text
+    foreign_text_removed: bool = False
+    trust: str | None = None         # confident | probable | unknown
+    fault_class: str | None = None   # A | B | C
+    priority: str | None = None      # low | medium | high
+    why: str = ""
+    advice: str = ""                 # the action the rules dictate, in the mechanic's words
+    recheck_early: bool = False
+    instruction: bool | None = None
+    instruction_note: str = ""
+    entry_pages: list[dict] = field(default_factory=list)
+    stop_pages: list[dict] = field(default_factory=list)
+    ticket_allowed: bool = False
+    ticket_note: str = ""
+    trend: list[float] = field(default_factory=list)   # scores of this code, oldest first
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _fmt(x: float | None) -> str:
+    return "—" if x is None else f"{x:.2f}".replace(".", ",")
+
+
+def _bump(level: str, by: int) -> str:
+    return LEVELS[max(0, min(len(LEVELS) - 1, LEVELS.index(level) + by))]
+
+
+def _same_code_trend(history: list[dict], code: str) -> list[float]:
+    """Scores of the uninterrupted run of `code` ending at the current check."""
+    run = []
+    for s in reversed(history):
+        if s.get("status") == "anomaly" and s.get("anomaly_type") == code and s.get("anomaly_score") is not None:
+            run.insert(0, s["anomaly_score"])
+        else:
+            break
+    return run
+
+
+def evaluate(result: dict, engine_model: str, history: list[dict] | None = None) -> Verdict:
+    """`result` — the /diagnose answer; `history` — this vehicle's checks up to and including it."""
+    history = history or []
+    symptoms, removed = clean_description(result.get("description"))
+    v = Verdict(
+        vehicle_id=result.get("vehicle_id", ""), session_id=result.get("session_id", ""),
+        engine_model=engine_model, branch="normal",
+        anomaly_type=result.get("anomaly_type"), anomaly_title=result.get("anomaly_title"),
+        anomaly_score=result.get("anomaly_score"), confidence=result.get("confidence"),
+        signal_quality=result.get("signal_quality"), model_version=result.get("model_version"),
+        symptoms=symptoms, foreign_text_removed=bool(removed),
+    )
+    status, quality = result.get("status"), result.get("signal_quality")
+
+    # Step 1: can anything be concluded at all.
+    if status == "check_failed" or quality == "bad":
+        v.branch = "check_failed" if status == "check_failed" else "unusable"
+        v.anomaly_type = v.anomaly_title = None
+        cause = symptoms.removeprefix("Запись отбракована:").strip().rstrip(".")
+        reason = f": {cause}" if cause else ""
+        v.why = f"Без диагноза. Запись не годится для диагностики{reason}. Выводы о двигателе по ней не делаются."
+        v.advice = "Повторите запись."
+        v.ticket_note = "по непригодной записи заявка не оформляется"
+        return v
+
+    if status == "normal":
+        v.branch = "normal"
+        scores = [s.get("anomaly_score") for s in history[-3:] if s.get("anomaly_score") is not None]
+        rising = len(scores) == 3 and scores[0] < scores[1] < scores[2]
+        weak = "ниже порога" in symptoms.lower() or (v.anomaly_score or 0) >= 0.30
+        v.recheck_early = rising or weak
+        v.why = "Отклонений от нормы не найдено."
+        if v.recheck_early:
+            v.why += (" Есть слабое отклонение ниже порога" if weak else " Оценка растёт три проверки подряд") + \
+                     f" (оценка {_fmt(v.anomaly_score)})."
+            v.advice = "Повторите проверку раньше обычного срока."
+        else:
+            v.advice = "Можно эксплуатировать в обычном режиме."
+        v.ticket_note = "при норме заявка не оформляется"
+        return v
+
+    # Step 2: anomaly — how far to trust the fault type.
+    v.branch = "anomaly"
+    code = v.anomaly_type or ""
+    conf = v.confidence or 0.0
+    v.trust = "confident" if conf >= CONFIDENT else "probable" if conf >= PROBABLE else "unknown"
+    v.fault_class = faults.fault_class(code)
+    v.trend = _same_code_trend(history, code) if code else []
+
+    # Step 3: priority = class x score, then corrections.
+    score = v.anomaly_score or 0.0
+    high = score >= SCORE_HIGH
+    row = "B" if v.trust == "unknown" or v.fault_class is None else v.fault_class
+    priority = PRIORITY[row][1 if high else 0]
+    reasons = []
+    if v.trust == "unknown":
+        reasons.append(f"тип неисправности не установлен (уверенность {_fmt(conf)}"
+                       + (", запись с помехами)" if quality == "warning" else ")"))
+    else:
+        cls_word = {"A": "опасная неисправность", "B": "серьёзная неисправность", "C": "неисправность под наблюдение"}
+        reasons.append(f"{code} «{v.anomaly_title or code}» — {cls_word.get(v.fault_class, 'неисправность')}"
+                       f" (класс {v.fault_class})")
+    reasons.append(f"оценка отклонения {_fmt(score)} — " + ("высокая" if high else "умеренная"))
+    if len(v.trend) >= 2 and v.trend[-1] - v.trend[-2] >= TREND_DELTA - 1e-9:
+        priority = _bump(priority, 1)
+        reasons.append("растёт: " + " → ".join(_fmt(x) for x in v.trend))
+
+    # Step 4: instruction in THIS engine's manuals and the ticket.
+    c = faults.cell(engine_model, code) if code else None
+    v.instruction = bool(c and c["instruction"])
+    v.instruction_note = (c or {}).get("note", "")
+    v.entry_pages = faults.entry_pages(engine_model, code) if v.instruction else []
+    if c and c.get("stop"):
+        v.stop_pages = [{"doc": p["doc"], "page": p["page"]} for p in c["stop"]]
+        priority = "high"
+        reasons.append("руководство велит остановить двигатель")
+    v.priority = priority
+    text = "; ".join(reasons)
+    v.why = f"Приоритет: {priority}. " + text[:1].upper() + text[1:] + "."
+
+    if not v.instruction:
+        v.ticket_allowed = False
+        v.ticket_note = (f"в руководствах {engine_model} инструкции по {code} нет"
+                         + (f" ({v.instruction_note})" if v.instruction_note else "")
+                         + " — заявка с работами по руководству не оформляется, нужна дефектовка")
+        v.advice = "Направьте машину на дефектовку, чтобы выяснить источник звука."
+    else:
+        v.ticket_allowed = True
+        v.ticket_note = ("тип не подтверждён: заявка — на дефектовку узла по признакам"
+                         if v.trust == "unknown" else "заявка — по команде механика")
+        if v.stop_pages:
+            v.advice = "Двигатель не эксплуатировать до устранения: руководство велит остановить двигатель."
+        elif priority == "high":
+            v.advice = "Поставьте машину на дефектовку в ближайшее время."
+        elif priority == "medium":
+            v.advice = "Дефектовка в ближайшие дни, до ближайшего ТО."
+        else:
+            v.advice = "Проверить при очередном ТО, следить за повторными проверками."
+    if quality == "warning":
+        v.advice = "Запись с помехами — лучше повторить запись. " + v.advice
+    return v
