@@ -1,0 +1,722 @@
+{
+ "_about": "F01-F14 x engine: is there an instruction in THIS engine's manuals, entry pages (PDF), stop instruction. Built 2026-11-26 in sprint window S7 from the issued PDFs; see docs/defects.md.",
+ "classes": {
+  "A": [
+   "F02",
+   "F03",
+   "F14"
+  ],
+  "B": [
+   "F01",
+   "F04",
+   "F08",
+   "F09",
+   "F10",
+   "F12",
+   "F13"
+  ],
+  "C": [
+   "F05",
+   "F06",
+   "F07",
+   "F11"
+  ]
+ },
+ "matrix": {
+  "ЯМЗ-236М2": {
+   "F01": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 53
+     },
+     {
+      "doc": "yamz236-re",
+      "page": 33
+     },
+     {
+      "doc": "yamz236-re",
+      "page": 31
+     },
+     {
+      "doc": "yamz236-rk",
+      "page": 269
+     }
+    ]
+   },
+   "F02": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 53
+     }
+    ]
+   },
+   "F03": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 54
+     }
+    ]
+   },
+   "F04": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 28
+     }
+    ]
+   },
+   "F05": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 56
+     }
+    ]
+   },
+   "F06": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 67
+     },
+     {
+      "doc": "yamz236-re",
+      "page": 134
+     }
+    ],
+    "note": "сцепление входит в руководство по эксплуатации"
+   },
+   "F07": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 135
+     }
+    ],
+    "note": "коробка передач ЯМЗ-236 входит в руководство по эксплуатации"
+   },
+   "F08": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 52
+     },
+     {
+      "doc": "yamz236-re",
+      "page": 31
+     }
+    ]
+   },
+   "F09": {
+    "instruction": false,
+    "note": "двигатель без наддува: турбокомпрессора у ЯМЗ-236М2 нет"
+   },
+   "F10": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz236-re",
+      "page": 28
+     }
+    ],
+    "note": "только привод компрессора (натяжение ремня); насоса ГУР в руководствах нет"
+   },
+   "F11": {
+    "instruction": false,
+    "note": "системы рециркуляции отработавших газов у ЯМЗ-236М2 нет, в руководствах она не описана"
+   },
+   "F12": {
+    "instruction": false,
+    "note": "дизель: системы зажигания нет"
+   },
+   "F13": {
+    "instruction": false,
+    "note": "дизель: подачи бензина нет"
+   },
+   "F14": {
+    "instruction": false,
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+   }
+  },
+  "ЯМЗ-536": {
+   "F01": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 173
+     },
+     {
+      "doc": "yamz536-rk",
+      "page": 411
+     }
+    ]
+   },
+   "F02": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 218
+     }
+    ]
+   },
+   "F03": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 220
+     },
+     {
+      "doc": "yamz536-re",
+      "page": 221
+     }
+    ]
+   },
+   "F04": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 102
+     },
+     {
+      "doc": "yamz536-rk",
+      "page": 557
+     }
+    ]
+   },
+   "F05": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 229
+     },
+     {
+      "doc": "yamz536-re",
+      "page": 231
+     }
+    ]
+   },
+   "F06": {
+    "instruction": false,
+    "note": "сцепление — отдельный агрегат, в руководствах двигателя только упомянуто в комплектации"
+   },
+   "F07": {
+    "instruction": false,
+    "note": "коробка передач — отдельный агрегат, в руководствах двигателя только упомянута в комплектации"
+   },
+   "F08": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 190
+     },
+     {
+      "doc": "yamz536-re",
+      "page": 192
+     }
+    ]
+   },
+   "F09": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-re",
+      "page": 213
+     },
+     {
+      "doc": "yamz536-re",
+      "page": 216
+     }
+    ]
+   },
+   "F10": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-rk",
+      "page": 445
+     },
+     {
+      "doc": "yamz536-re",
+      "page": 52
+     }
+    ]
+   },
+   "F11": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "yamz536-rk",
+      "page": 41
+     },
+     {
+      "doc": "yamz536-rk",
+      "page": 549
+     }
+    ]
+   },
+   "F12": {
+    "instruction": false,
+    "note": "дизель: системы зажигания нет"
+   },
+   "F13": {
+    "instruction": false,
+    "note": "дизель: подачи бензина нет"
+   },
+   "F14": {
+    "instruction": false,
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+   }
+  },
+  "ЗМЗ-5234.10": {
+   "F01": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 57
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 21
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 53
+     }
+    ]
+   },
+   "F02": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 56
+     }
+    ]
+   },
+   "F03": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 54
+     }
+    ]
+   },
+   "F04": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 54
+     }
+    ],
+    "note": "в руководстве — только пробуксовка ремня вентилятора в таблице неисправностей"
+   },
+   "F05": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 57
+     }
+    ],
+    "note": "в руководстве — только подшипник генератора в таблице неисправностей"
+   },
+   "F06": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 79
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 80
+     }
+    ]
+   },
+   "F07": {
+    "instruction": false,
+    "note": "коробка передач в руководстве только упомянута"
+   },
+   "F08": {
+    "instruction": false,
+    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+   },
+   "F09": {
+    "instruction": false,
+    "note": "двигатель без наддува: турбокомпрессора нет"
+   },
+   "F10": {
+    "instruction": false,
+    "note": "компрессор пневмотормозов и насос ГУР в руководстве не описаны"
+   },
+   "F11": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 50
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 51
+     }
+    ],
+    "note": "система рециркуляции отработавших газов (СРОГ) есть"
+   },
+   "F12": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 54
+     }
+    ]
+   },
+   "F13": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz5234-rr",
+      "page": 36
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 38
+     },
+     {
+      "doc": "zmz5234-rr",
+      "page": 40
+     }
+    ]
+   },
+   "F14": {
+    "instruction": false,
+    "note": "привод распределительного вала шестернями, цепи ГРМ нет"
+   }
+  },
+  "ЗМЗ-40904.10": {
+   "F01": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 104
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 107
+     }
+    ],
+    "note": "гидротолкатели, зазоры не регулируются"
+   },
+   "F02": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 106
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 93
+     }
+    ],
+    "stop": [
+     {
+      "doc": "zmz409-re",
+      "page": 93
+     }
+    ]
+   },
+   "F03": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 105
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 91
+     }
+    ],
+    "stop": [
+     {
+      "doc": "zmz409-re",
+      "page": 91
+     }
+    ]
+   },
+   "F04": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 60
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 99
+     }
+    ]
+   },
+   "F05": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 108
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 109
+     }
+    ]
+   },
+   "F06": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 194
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 195
+     }
+    ]
+   },
+   "F07": {
+    "instruction": false,
+    "note": "коробка передач в руководстве только упомянута"
+   },
+   "F08": {
+    "instruction": false,
+    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+   },
+   "F09": {
+    "instruction": false,
+    "note": "двигатель без наддува: турбокомпрессора нет"
+   },
+   "F10": {
+    "instruction": false,
+    "note": "насос ГУР и компрессор кондиционера показаны на рисунках для наглядности, с двигателем не поставляются и не описаны"
+   },
+   "F11": {
+    "instruction": false,
+    "note": "системы рециркуляции отработавших газов в руководстве нет"
+   },
+   "F12": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 103
+     }
+    ]
+   },
+   "F13": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 100
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 102
+     }
+    ]
+   },
+   "F14": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 46
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 139
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 143
+     }
+    ]
+   }
+  },
+  "ЗМЗ-40905.10": {
+   "F01": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 104
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 107
+     }
+    ],
+    "note": "гидротолкатели, зазоры не регулируются"
+   },
+   "F02": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 106
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 93
+     }
+    ],
+    "stop": [
+     {
+      "doc": "zmz409-re",
+      "page": 93
+     }
+    ]
+   },
+   "F03": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 105
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 91
+     }
+    ],
+    "stop": [
+     {
+      "doc": "zmz409-re",
+      "page": 91
+     }
+    ]
+   },
+   "F04": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 60
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 99
+     }
+    ]
+   },
+   "F05": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 108
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 109
+     }
+    ]
+   },
+   "F06": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 194
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 195
+     }
+    ]
+   },
+   "F07": {
+    "instruction": false,
+    "note": "коробка передач в руководстве только упомянута"
+   },
+   "F08": {
+    "instruction": false,
+    "note": "бензиновый двигатель: дизельной топливоподачи нет"
+   },
+   "F09": {
+    "instruction": false,
+    "note": "двигатель без наддува: турбокомпрессора нет"
+   },
+   "F10": {
+    "instruction": false,
+    "note": "насос ГУР и компрессор кондиционера показаны на рисунках для наглядности, с двигателем не поставляются и не описаны"
+   },
+   "F11": {
+    "instruction": false,
+    "note": "системы рециркуляции отработавших газов в руководстве нет"
+   },
+   "F12": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 103
+     }
+    ]
+   },
+   "F13": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 100
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 102
+     }
+    ]
+   },
+   "F14": {
+    "instruction": true,
+    "pages": [
+     {
+      "doc": "zmz409-re",
+      "page": 46
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 139
+     },
+     {
+      "doc": "zmz409-re",
+      "page": 143
+     }
+    ]
+   }
+  }
+ }
+}

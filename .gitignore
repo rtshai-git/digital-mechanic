@@ -8,7 +8,7 @@ internal/
 *.swp
 
 # Customer data and manuals (copyrighted PDFs): put them into data/ per README
-data/
+/data/
 *.pdf
 
 # Python
