@@ -1,6 +1,6 @@
 {
  "about": "Control questions over the issued manuals (docs/question-types.md). ref: accepted reference pages (doc_id, PDF page), any of them counts; expect: numbers that must appear in the answer, as on the page; refuse: the answer must say the manuals do not have it, citing no page. conflict: groups of pages that contradict each other — the answer must cite a page of every group and name the contradiction (kind 11).",
- "made": "2026-11-26, reference pages checked by the text of the index pages",
+ "made": "2026-11-26 (q01-q30), 2026-11-27 (q31-q46, S16); reference pages checked by the text of the index pages",
  "questions": [
   {
    "id": "q01",
@@ -541,6 +541,259 @@
    "expect": [
     "15"
    ]
+  },
+  {
+   "id": "q31",
+   "kind": 11,
+   "vehicle": "B418HK98",
+   "q": "Насколько может уйти зазор в клапанах после прокрутки коленвала?",
+   "ref": [
+    [
+     "yamz236-re",
+     31
+    ],
+    [
+     "yamz236-rk",
+     43
+    ]
+   ],
+   "expect": [
+    "0,35",
+    "0,40"
+   ],
+   "conflict": [
+    [
+     [
+      "yamz236-re",
+      31
+     ]
+    ],
+    [
+     [
+      "yamz236-rk",
+      43
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "q32",
+   "kind": 1,
+   "vehicle": "B418HK98",
+   "q": "Какая должна быть температура охлаждающей жидкости при работе?",
+   "ref": [
+    [
+     "yamz236-re",
+     19
+    ],
+    [
+     "yamz236-rk",
+     267
+    ]
+   ],
+   "expect": [
+    "75-100"
+   ]
+  },
+  {
+   "id": "q33",
+   "kind": 3,
+   "vehicle": "B418HK98",
+   "q": "Как слить отстой из топливных фильтров?",
+   "ref": [
+    [
+     "yamz236-re",
+     43
+    ]
+   ],
+   "expect": [
+    "0,1"
+   ]
+  },
+  {
+   "id": "q34",
+   "kind": 2,
+   "vehicle": "B418HK98",
+   "q": "С каким моментом затягивать гайки скоб форсунок?",
+   "ref": [
+    [
+     "yamz236-rk",
+     255
+    ]
+   ],
+   "expect": [
+    "50",
+    "62"
+   ]
+  },
+  {
+   "id": "q35",
+   "kind": 3,
+   "vehicle": "B418HK98",
+   "q": "Как обслужить фильтр тонкой очистки топлива?",
+   "ref": [
+    [
+     "yamz236-re",
+     40
+    ]
+   ],
+   "expect": [
+    "3-4"
+   ]
+  },
+  {
+   "id": "q36",
+   "kind": 8,
+   "vehicle": "B418HK98",
+   "q": "Какое давление должно быть в шинах?",
+   "ref": [],
+   "refuse": true
+  },
+  {
+   "id": "q37",
+   "kind": 10,
+   "vehicle": "O727CA198",
+   "q": "Жрёт масло и дымит синим — что смотреть?",
+   "ref": [
+    [
+     "yamz536-re",
+     206
+    ],
+    [
+     "yamz536-re",
+     207
+    ]
+   ],
+   "expect": []
+  },
+  {
+   "id": "q38",
+   "kind": 2,
+   "vehicle": "O727CA198",
+   "q": "Как затягивать болты головки цилиндров?",
+   "ref": [
+    [
+     "yamz536-re",
+     271
+    ],
+    [
+     "yamz536-rk",
+     584
+    ],
+    [
+     "yamz536-rk",
+     586
+    ]
+   ],
+   "expect": [
+    "100",
+    "180",
+    "90"
+   ]
+  },
+  {
+   "id": "q39",
+   "kind": 8,
+   "vehicle": "O727CA198",
+   "q": "Сколько нормо-часов занимает замена прокладки головки?",
+   "ref": [],
+   "refuse": true
+  },
+  {
+   "id": "q40",
+   "kind": 9,
+   "vehicle": "O727CA198",
+   "q": "Как отрегулировать карбюратор?",
+   "ref": [],
+   "refuse": true
+  },
+  {
+   "id": "q41",
+   "kind": 1,
+   "vehicle": "O819CY198",
+   "q": "Какой зазор между электродами свечей?",
+   "ref": [
+    [
+     "zmz5234-rr",
+     158
+    ],
+    [
+     "zmz5234-rr",
+     65
+    ]
+   ],
+   "expect": [
+    "0,85"
+   ]
+  },
+  {
+   "id": "q42",
+   "kind": 1,
+   "vehicle": "Y815BM178",
+   "q": "Какой зазор в замке поршневых колец?",
+   "ref": [
+    [
+     "zmz409-re",
+     175
+    ]
+   ],
+   "expect": [
+    "0,40",
+    "0,55"
+   ]
+  },
+  {
+   "id": "q43",
+   "kind": 10,
+   "vehicle": "Y815BM178",
+   "q": "Троит двигатель, что проверить?",
+   "ref": [
+    [
+     "zmz409-re",
+     103
+    ]
+   ],
+   "expect": []
+  },
+  {
+   "id": "q44",
+   "kind": 5,
+   "vehicle": "C997KC78",
+   "q": "Сколько длится обкатка нового двигателя?",
+   "ref": [
+    [
+     "zmz409-re",
+     92
+    ]
+   ],
+   "expect": [
+    "2500"
+   ]
+  },
+  {
+   "id": "q45",
+   "kind": 6,
+   "vehicle": "C997KC78",
+   "q": "Загорелась лампа перегрева, можно доехать до парка?",
+   "ref": [
+    [
+     "zmz409-re",
+     91
+    ],
+    [
+     "zmz409-re",
+     104
+    ]
+   ],
+   "expect": []
+  },
+  {
+   "id": "q46",
+   "kind": 9,
+   "vehicle": "Y815BM178",
+   "q": "Как выставить угол опережения впрыска на ТНВД?",
+   "ref": [],
+   "refuse": true
   }
  ]
 }

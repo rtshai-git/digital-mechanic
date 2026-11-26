@@ -52,7 +52,7 @@ def test_unknown_designation_kept_as_none():
 def test_question_set_is_well_formed():
     from mechanic.documents import MANUALS
     qs = json.loads((Path(__file__).parent.parent / "eval" / "questions.json").read_text(encoding="utf-8"))["questions"]
-    assert 20 <= len(qs) <= 30
+    assert 20 <= len(qs) <= 50
     assert len({q["id"] for q in qs}) == len(qs)
     for q in qs:
         assert q["ref"] or q.get("refuse"), q["id"]

@@ -165,16 +165,33 @@ class OpenAIAdapter(Adapter):
                 args = {"_invalid_json": tc.function.arguments}
             calls.append(ToolCall(tc.id, tc.function.name, args))
         assistant = {"role": "assistant", "content": m.content or ""}
+        # Gemini 3 through OpenRouter signs its tool calls with reasoning details: they go back
+        # unchanged, or the next step is refused for a missing thought signature.
+        extra = m.model_extra or {}
+        if extra.get("reasoning_details"):
+            assistant["reasoning_details"] = extra["reasoning_details"]
         if m.tool_calls:
             assistant["tool_calls"] = [{"id": tc.id, "type": "function",
                                         "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
                                        for tc in m.tool_calls]
         finish = r.choices[0].finish_reason
         stop = "tools" if calls else {"length": "max_tokens", "content_filter": "refusal"}.get(finish, "end")
-        u = r.usage
-        usage = {"input": getattr(u, "prompt_tokens", 0), "output": getattr(u, "completion_tokens", 0)} if u else {}
-        return Step(m.content or "", calls, assistant, stop, usage)
+        return Step(m.content or "", calls, assistant, stop, self.usage(r.usage))
 
+    @staticmethod
+    def usage(u) -> dict:
+        """Tokens as the Anthropic adapter counts them: input without the cached part. OpenRouter
+        also says what the call cost (usage.cost, USD): kept as cost_usd, the price it charged."""
+        if not u:
+            return {}
+        details = getattr(u, "prompt_tokens_details", None)
+        cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
+        out = {"input": (u.prompt_tokens or 0) - cached, "output": u.completion_tokens or 0,
+               "cache_read": cached, "cache_write": 0}
+        extra = u.model_extra or {}
+        if extra.get("cost") is not None:
+            out["cost_usd"] = float(extra["cost"])
+        return out
 
 def make_adapter(provider: str, model: str, api_key: str, base_url: str = "") -> Adapter:
     provider = (provider or "anthropic").lower()

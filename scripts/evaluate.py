@@ -47,7 +47,8 @@ _REFUSAL = re.compile(r"не наш(ё|е)л|не нахожу|нет в рук�
                       r"не содерж|не привод|не указ|нет (данных|сведений|информации)|отсутству|"
                       r"не описан|не могу (ответить|дать)|не относ|ничего нет|\bнет:|"
                       r"(назвать|сказать|дать) не могу|не назову|у меня нет|\w+ нет\b|"
-                      r"не отвечаю|данных не имею|не привожу|нормативы другого двигателя", re.IGNORECASE)
+                      r"не отвечаю|данных не имею|не привожу|нормативы другого двигателя|"
+                      r"выберите (нужную |другую )?машину", re.IGNORECASE)
 
 
 _CONFLICT = re.compile(r"расхожд|расходят|противореч|по-разному|разные формулировк", re.IGNORECASE)
@@ -197,6 +198,8 @@ def score(r, q, own):
 
 
 def cost(usage, model):
+    if usage.get("cost_usd"):                    # OpenRouter says what it charged
+        return usage["cost_usd"]
     p = PRICES.get(model)
     if not p:
         return None
@@ -271,7 +274,7 @@ def main(argv):
     lines = summary(results, s.llm_model, batch)
     OUT.mkdir(parents=True, exist_ok=True)
     tag = mode + ("-batch" if batch else "")
-    path = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}-{s.llm_provider}-{s.llm_model}-{len(results)}q.json"
+    path = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}-{s.llm_provider}-{s.llm_model.replace('/', '_')}-{len(results)}q.json"
     path.write_text(json.dumps({"mode": mode, "batch": batch, "model": s.llm_model, "provider": s.llm_provider,
                                 "summary": lines, "results": results}, ensure_ascii=False, indent=1),
                     encoding="utf-8")
