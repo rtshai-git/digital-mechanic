@@ -47,7 +47,7 @@ class Vehicle:
                 "model": self.model, "vehicle_type": self.vehicle_type, "engine_model": self.engine_model,
                 "fuel": self.fuel, "last_session_id": last.get("session_id"),
                 "last_status": last.get("status"), "last_checked_at": last.get("checked_at"),
-                "last_anomaly_type": last.get("anomaly_type")}
+                "last_anomaly_type": last.get("anomaly_type"), "last_anomaly_title": last.get("anomaly_title")}
 
 
 class Fleet:

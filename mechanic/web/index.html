@@ -68,7 +68,7 @@ main { flex: 1; padding: 12px 12px 110px; }
 /* list */
 .search { width: 100%; padding: 12px 14px; border-radius: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-.chip { border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+.chip { border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); border-radius: 999px; padding: 5px 14px; min-height: 44px; font-size: 14px; cursor: pointer; }
 .chip:hover { border-color: var(--line-hi); color: var(--ink); }
 .chip.on { background: rgba(0,229,255,.10); color: var(--accent); border-color: rgba(0,229,255,.45); }
 .list { background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
@@ -123,8 +123,12 @@ main { flex: 1; padding: 12px 12px 110px; }
 .verdict .advice { margin-top: 8px; font-weight: 600; }
 .verdict .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
 .verdict .foreign { margin-top: 6px; font-size: 13px; color: var(--warn); }
-.verdict.collapsed .more { display: none; }
-.verdict .toggle { float: right; font-size: 13px; color: var(--accent); cursor: pointer; }
+.verdict .pline { margin-top: 6px; }
+.verdict .reason { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
+.verdict .more { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.verdict.open .more { display: block; }
+.verdict .more .why { margin-top: 6px; color: var(--muted); }
+.verdict .toggle { display: block; background: none; border: 0; padding: 4px 0 0; min-height: 44px; font-size: 14px; color: var(--accent); cursor: pointer; }
 
 /* chat */
 .msgs { display: flex; flex-direction: column; gap: 10px; }
@@ -134,6 +138,11 @@ main { flex: 1; padding: 12px 12px 110px; }
 .msg p { margin: 0 0 8px; } .msg p:last-child { margin-bottom: 0; }
 .msg ul, .msg ol { margin: 0 0 8px; padding-left: 20px; }
 .msg strong, .msg b { color: #fff; }
+.more-ans { margin-top: 8px; border-top: 1px solid var(--line); }
+.more-ans > summary { list-style: none; cursor: pointer; color: var(--accent); font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+.more-ans > summary::-webkit-details-marker { display: none; }
+.more-ans > summary::after { content: " ▾"; margin-left: 4px; }
+.more-ans[open] > summary::after { content: " ▴"; }
 .ref { display: inline-block; font-size: 12.5px; background: rgba(0,229,255,.08); border: 1px solid rgba(0,229,255,.22); border-radius: 6px; padding: 0 7px; margin: 2px 0; color: var(--accent); white-space: nowrap; }
 .note { align-self: flex-start; color: var(--muted); font-size: 14px; font-style: italic; }
 .status { color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; padding: 2px 4px; }
@@ -222,7 +231,8 @@ const dt = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)} ${iso.slice(11,16)
 const d = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)}` : "";
 const num = x => x == null ? "—" : x.toFixed(2).replace(".", ",");
 const STATUS = { anomaly: ["▲", "отклонение"], check_failed: ["⚠", "сбой записи"], normal: ["✓", "норма"] };
-const PRIO = { high: "HIGH", medium: "MEDIUM", low: "LOW" };
+const PRIO = { high: "Срочно", medium: "Скоро", low: "Планово" };              // short badge
+const PRIO_LONG = { high: "Высокий приоритет", medium: "Средний приоритет", low: "Низкий приоритет" };
 function h(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -264,12 +274,18 @@ function factBefore(text) {
   if (re) for (const x of text.matchAll(re)) cut = x.index + x[0].length;
   return text.slice(cut).replace(/[\s.,;:(]+$/, "").split(/[!?;]\s|\.\s/).pop().slice(-200);
 }
+// Chips name the kind of manual only: an engine has one of each (РЭ — operation, РК — repair).
+function refShort(manual) {
+  if (/РЭ\s*$|эксплуатац/i.test(manual)) return "РЭ";
+  if (/РК\s*$|ремонт/i.test(manual)) return "РК";
+  return refLabel(manual);
+}
 function refChip(manual, page, more, before) {
   const m = (S.vehicle?.manuals || []).find(x => x.manual === manual);
-  const label = `${esc(refLabel(manual))} · стр. ${page}${more ? esc(more) : ""}`;
-  if (!m) return `<span class="ref">${label}</span>`;
+  const label = `${esc(refShort(manual))}, стр. ${page}${more ? esc(more) : ""}`;
+  if (!m) return `<span class="ref" title="${esc(manual)}">${label}</span>`;
   const hl = before == null ? [] : [...new Set(factBefore(before).match(NUM) || [])].slice(-6);
-  return `<button class="ref" data-doc="${esc(m.doc_id)}" data-page="${page}" data-hl="${esc(hl.join("|"))}">${label}</button>`;
+  return `<button class="ref" title="${esc(manual)}" data-doc="${esc(m.doc_id)}" data-page="${page}" data-hl="${esc(hl.join("|"))}">${label}</button>`;
 }
 function inline(text) {
   let s = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -295,6 +311,15 @@ function render(text) {
   }).join("");
 }
 
+// The diagnosis answer: a short verdict, then "---" and the details, folded (#15, item 2).
+const SPLIT = /\n[ \t]*-{3,}[ \t]*(?:\n|$)/;
+function renderAnswer(text) {
+  const t = String(text || ""), m = t.match(SPLIT);
+  if (!m) return render(t);
+  const rest = t.slice(m.index + m[0].length).trim();
+  return render(t.slice(0, m.index)) + (rest ? `<details class="more-ans"><summary>Подробнее</summary>${render(rest)}</details>` : "");
+}
+
 // ---- screen 1: vehicles ---------------------------------------------------------------------
 async function screenList() {
   document.body.className = "";
@@ -307,13 +332,16 @@ async function screenList() {
     <div class="list" id="list"></div></main>`;
   const draw = () => {
     const q = S.q.toLowerCase().replace(/\s+/g, "");
+    const rank = v => ({ anomaly: 0, check_failed: 1 }[v.last_status] ?? 2);   // needs attention first
     const rows = S.vehicles.filter(v => (!S.engine || v.engine_model === S.engine) &&
-      (!q || [v.vehicle_id, v.model, v.make, v.engine_model, v.garage_no].join(" ").toLowerCase().replace(/\s+/g, "").includes(q)));
+      (!q || [v.vehicle_id, v.model, v.make, v.engine_model, v.garage_no].join(" ").toLowerCase().replace(/\s+/g, "").includes(q)))
+      .map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
     document.getElementById("list").innerHTML = rows.length ? rows.map(v => {
       const [ic, word] = STATUS[v.last_status] || ["·", v.last_status || "нет проверок"];
-      const code = v.last_status === "anomaly" && v.last_anomaly_type ? " " + v.last_anomaly_type : "";
+      const what = v.last_status === "anomaly" && (v.last_anomaly_title || v.last_anomaly_type)
+        ? ": " + esc((v.last_anomaly_title || v.last_anomaly_type).toLowerCase()) : "";
       return `<div class="row" data-v="${esc(v.vehicle_id)}"><div class="main"><b>${esc(v.model)} · ${esc(v.vehicle_id)}</b>
-        <small>${esc(v.engine_model)} · ${word}${code} ${d(v.last_checked_at)}</small></div>
+        <small>${esc(v.engine_model)} · ${d(v.last_checked_at)} · ${word}${what}</small></div>
         <div class="icon ${esc(v.last_status)}" aria-label="${word}">${ic}</div></div>`;
     }).join("") : `<div class="empty">Ничего не нашлось</div>`;
   };
@@ -337,17 +365,17 @@ async function screenVehicle(id) {
     const [, word] = STATUS[s.status] || ["", s.status];
     const older = v.sessions.slice(i + 1).find(o => o.anomaly_type && o.anomaly_type === s.anomaly_type);
     const up = s.status === "anomaly" && older && s.anomaly_score > older.anomaly_score ? ` <span class="up">▲ растёт</span>` : "";
-    const code = s.anomaly_type ? ` ${esc(s.anomaly_type)}` : "";
+    const what = s.status === "anomaly" && (s.anomaly_title || s.anomaly_type) ? ": " + esc((s.anomaly_title || s.anomaly_type).toLowerCase()) : "";
     return `<div class="sess ${s.session_id === S.session ? "on" : ""}" data-s="${esc(s.session_id)}"><span class="dot"></span>
-      <div><b>${dt(s.checked_at)}</b> ${word}${code}<br><small>${esc(s.session_id)} · оценка ${num(s.anomaly_score)}${s.status === "anomaly" && s.anomaly_title ? " · " + esc(s.anomaly_title) : ""}</small>${up}</div></div>`;
+      <div><b>${dt(s.checked_at)}</b> ${word}${what}${up}<br><small>${esc(s.session_id)}${s.anomaly_type ? " · " + esc(s.anomaly_type) : ""} · оценка ${num(s.anomaly_score)}</small></div></div>`;
   }).join("");
   const tickets = v.tickets.length ? v.tickets.map(t =>
-    `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)} · ${esc(t.session_id)}</div>`).join("")
+    `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</div>`).join("")
     : `<div class="kv">Заявок по этой машине нет</div>`;
   $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: "#/" }) + `<main>
-    <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div>
     <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
-    <div class="section"><h3>Заявки</h3>${tickets}</div></main>
+    <div class="section"><h3>Заявки</h3>${tickets}</div>
+    <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div></main>
     <div class="cta"><button class="btn primary" id="go" ${S.session ? "" : "disabled"}>Получить результат диагностики ▶</button></div>`;
   document.getElementById("sess").addEventListener("click", e => {
     const r = e.target.closest("[data-s]"); if (!r) return; S.session = r.dataset.s; screenVehicle(id); });
@@ -365,13 +393,26 @@ async function screenVehicle(id) {
 }
 
 // ---- screens 3-5: result card, chat, ticket ------------------------------------------------
-function verdictCard(v, collapsed) {
-  const branch = v.branch;
+// FR-14: the reason of the priority next to it, in words (the rules' line with codes is under "подробнее").
+function priorityReason(v) {
+  if (!v || v.branch !== "anomaly") return "";
+  const reason = [];
+  reason.push(v.trust === "unknown" ? "тип не установлен"
+    : { A: "опасная неисправность", B: "серьёзная неисправность", C: "неисправность под наблюдение" }[v.fault_class] || "неисправность");
+  reason.push((v.anomaly_score ?? 0) >= 0.70 ? "звук сильно отличается от нормы" : "звук заметно отличается от нормы");
+  const t = v.trend || [];
+  if (t.length >= 2 && t[t.length - 1] - t[t.length - 2] >= 0.1 - 1e-9) reason.push("отличие растёт");
+  if ((v.stop_pages || []).length) reason.push("руководство велит остановить двигатель");
+  return reason.join(", ");
+}
+function verdictCard(v, open) {
+  // Top: what, how urgent, what to do — in the mechanic's words. Numbers, codes, the rules'
+  // reasoning, the check number and the model version are under "подробнее" (UX #15, item 3).
+  const branch = v.branch, title = (v.anomaly_title || v.anomaly_type || "").trim();
   let head, sub = "", nums = "";
   if (branch === "anomaly") {
     head = "▲ Отклонение" + (v.signal_quality === "warning" ? " · запись с помехами" : "");
-    sub = v.trust === "unknown" ? `Тип не установлен (предположительно ${esc(v.anomaly_type)})`
-                                : `${esc(v.anomaly_type)} ${esc((v.anomaly_title || "").toLowerCase())}`;
+    sub = v.trust === "unknown" ? `Тип не установлен${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : esc(title);
     const conf = { confident: "высокая", probable: "средняя", unknown: "низкая" }[v.trust] || "—";
     const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
     nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)}</span></div>
@@ -379,17 +420,23 @@ function verdictCard(v, collapsed) {
   } else if (branch === "normal") {
     head = "✓ Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
   } else {
-    head = "⚠ Сбой записи"; sub = branch === "unusable" ? "Запись непригодна (качество bad)" : "";
+    head = "⚠ Сбой записи"; sub = branch === "unusable" ? "Запись непригодна для диагностики" : "";
   }
-  const prio = v.priority ? `<div><span class="prio ${esc(v.priority)}">Приоритет ${PRIO[v.priority]}</span></div>` : "";
-  return `<div class="verdict ${esc(branch)} ${collapsed ? "collapsed" : ""}" id="verdict">
-    <span class="toggle" data-toggle>${collapsed ? "подробнее" : "свернуть"}</span>
-    <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}
-    <div class="more">${nums}<hr>${prio}<div class="why">${esc(v.why)}</div>
-    ${v.symptoms && branch === "anomaly" ? `<div class="why" style="margin-top:6px">Признаки: ${esc(v.symptoms)}</div>` : ""}
+  const reason = priorityReason(v);
+  const prio = v.priority ? `<div class="pline"><span class="prio ${esc(v.priority)}">${PRIO_LONG[v.priority]}</span>
+    ${reason ? `<span class="reason">${esc(reason)}</span>` : ""}</div>` : "";
+  // without a diagnosis the reason of the rejection is the point, so it stays on top
+  const whyTop = branch === "check_failed" || branch === "unusable";
+  return `<div class="verdict ${esc(branch)} ${open ? "open" : ""}" id="verdict">
+    <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
+    ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
     ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
     ${v.foreign_text_removed ? `<div class="foreign">В ответе ML-сервиса посторонний текст, проигнорирован.</div>` : ""}
-    <div class="meta">${esc(v.session_id)} · модель ${esc(v.model_version || "—")}</div></div></div>`;
+    <button class="toggle" data-toggle aria-expanded="${open}">${open ? "скрыть подробности" : "подробнее"}</button>
+    <div class="more">${nums}
+    ${v.symptoms && branch === "anomaly" ? `<div class="why">Признаки: ${esc(v.symptoms)}</div>` : ""}
+    ${whyTop ? "" : `<div class="why">${esc(v.why)}</div>`}
+    <div class="meta">Проверка ${esc(v.session_id)}${v.anomaly_type ? " · код " + esc(v.anomaly_type) : ""} · модель ${esc(v.model_version || "—")}</div></div></div>`;
 }
 
 // The tab may be reloaded at any moment (Chrome on iOS does it on its own): the chat is
@@ -402,15 +449,15 @@ async function restoreChat(id) {
   if (S.vehicle?.vehicle_id !== t.vehicle_id) S.vehicle = await api("/vehicles/" + encodeURIComponent(t.vehicle_id));
   S.session = t.session_id;
   const c = S.chat = { id: t.chat_id, vehicle: S.vehicle, session_id: t.session_id, verdict: t.verdict, busy: false,
-                       items: [], drafts: {}, collapsed: !!t.verdict && t.messages.some(m => m.role === "assistant") };
+                       items: [], drafts: {}, open: false };
   const pending = [...t.drafts].sort((a, b) => a.shown_at - b.shown_at);
   let turn = 0;
   const place = upto => { while (pending.length && pending[0].shown_at <= upto) {
     const d = pending.shift(), st = ticketCard(d.draft); c.drafts[d.draft.draft_id] = st; if (d.ticket) st.markSent(d.ticket); } };
   for (const m of t.messages) {
-    place(turn);
-    if (m.role === "assistant") push(h(`<div class="msg agent">${render(m.text)}</div>`), "agent");
-    else { turn++; if (m.role === "user") push(h(`<div class="msg user">${esc(m.text)}</div>`), "user"); }
+    if (m.role === "assistant") { push(h(`<div class="msg agent">${renderAnswer(m.text)}</div>`), "agent"); continue; }
+    place(turn); turn++;   // a draft shown in turn N goes after that turn's answer
+    if (m.role === "user") push(h(`<div class="msg user">${esc(m.text)}</div>`), "user");
   }
   place(Infinity);
   if (t.running) waitRunning(c);
@@ -431,9 +478,10 @@ async function screenChat(id) {
   if (!c || c.id !== id) { c = await restoreChat(id); if (!c) return; }
   document.body.className = "screen-chat";
   const v = c.vehicle, prio = c.verdict?.priority;
-  $app.innerHTML = bar(`${v.model} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${c.session_id}`, {
+  const when = (v.sessions || []).find(s => s.session_id === c.session_id)?.checked_at;
+  $app.innerHTML = bar(`${v.model} · ${v.engine_model}`, `${v.vehicle_id} · проверка ${when ? dt(when) : c.session_id}`, {
       back: "#/v/" + encodeURIComponent(v.vehicle_id),
-      right: prio ? `<span class="prio ${esc(prio)}">▲${PRIO[prio]}</span>` : "" }) +
+      right: prio ? `<span class="prio ${esc(prio)}">${PRIO[prio]}</span>` : "" }) +
     `<main><div id="vslot"></div><div class="msgs" id="msgs"></div></main>
     <div class="composer"><div class="quick" id="quick"></div>
       <form class="inrow" id="form"><textarea id="text" rows="1" placeholder="вопрос механика…" enterkeyhint="send"></textarea>
@@ -441,21 +489,45 @@ async function screenChat(id) {
   for (const it of c.items) document.getElementById("msgs").append(it.el);
   drawVerdict(); drawQuick(); setBusy(c.busy);
   document.getElementById("vslot").addEventListener("click", e => {
-    if (e.target.closest("[data-toggle]")) { c.collapsed = !c.collapsed; drawVerdict(); } });
+    if (e.target.closest("[data-toggle]")) { c.open = !c.open; drawVerdict(); } });
   document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); ask(); });
   document.getElementById("text").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
   document.getElementById("quick").addEventListener("click", e => {
+    const a = e.target.closest("[data-qa]"); if (a && !c.busy) { draftAction(a.dataset.qa); return; }
     const b = e.target.closest("[data-q]"); if (b && !c.busy) send({ message: b.dataset.q }, b.dataset.q); });
-  scrollDown();
+  if (c.verdict && c.items.filter(i => i.kind === "agent").length === 1 && !c.items.some(i => i.kind !== "agent"))
+    showVerdict(); else scrollDown();
 }
 function drawVerdict() {
   const c = S.chat, slot = document.getElementById("vslot");
-  if (slot) slot.innerHTML = c.verdict ? verdictCard(c.verdict, c.collapsed) : "";
+  if (slot) slot.innerHTML = c.verdict ? verdictCard(c.verdict, c.open) : "";
+}
+// After "Получить результат" the screen shows the verdict card, not the end of the answer (#15, item 1).
+function showVerdict() {
+  requestAnimationFrame(() => {
+    const el = document.getElementById("verdict"), top = document.querySelector(".bar-wrap");
+    if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - (top ? top.offsetHeight : 0) - 8);
+  });
+}
+// An open draft (not sent, not cancelled) — its card is the next step.
+function openDraft() {
+  const ds = Object.values(S.chat.drafts || {}).filter(st => !st.sent && !st.cancelled);
+  return ds[ds.length - 1];
+}
+function draftAction(act) {
+  const st = openDraft(); if (!st) return;
+  if (act === "edit") { st.editing.operations = true; st.redraw(); }
+  else st.el.querySelector('[data-act="send"], [data-act="again"]')?.click();
+  if (act === "edit") st.el.querySelector('[data-f="operations"]')?.focus(); else scrollDown();
 }
 function drawQuick() {
   const c = S.chat, el = document.getElementById("quick"); if (!el) return;
   const v = c.verdict, q = [];
+  if (openDraft()) {   // a draft is waiting for the mechanic: offer its buttons, not a new draft (#15, item 5)
+    el.innerHTML = `<button class="chip" data-qa="send">Отправить заявку</button><button class="chip" data-qa="edit">Изменить работы</button>`;
+    return;
+  }
   if (v?.ticket_allowed) q.push("Оформить заявку на дефектовку");
   if (v?.branch === "anomaly") q.push("Что проверить в первую очередь?", "Можно ли продолжать эксплуатацию?");
   if (v?.branch === "anomaly" && !v.ticket_allowed) q.push("Почему заявку нельзя оформить?");
@@ -513,24 +585,32 @@ function onEvent(ev) {
   switch (ev.type) {
     case "status": showStatus(ev.text); break;
     case "note": clearStatus(); push(h(`<div class="note">${esc(ev.text)}</div>`), "note"); break;
-    case "verdict": c.verdict = ev.verdict; c.collapsed = false; drawVerdict(); drawQuick();
+    case "verdict": c.verdict = ev.verdict; c.open = false; drawVerdict(); drawQuick();
       if (statusEl) showStatus("разбираю результат…");  // the ML wait is over: wave → spinner
       if (location.hash === "#/chat/" + c.id) screenChat(c.id); break;
-    case "answer": clearStatus(); push(h(`<div class="msg agent">${render(ev.text)}</div>`), "agent");
-      if (c.verdict && c.items.filter(i => i.kind === "agent").length > 1 && !c.collapsed) { c.collapsed = true; drawVerdict(); }
+    case "answer": {
+      clearStatus(); const el = h(`<div class="msg agent">${renderAnswer(ev.text)}</div>`);
+      if (c.turnDraft && !c.turnDraft.sent && !c.turnDraft.cancelled) {
+        // the card with "Отменить / Отправить" stays the last thing on the screen (#15, item 4)
+        c.turnDraft.el.before(el);
+        c.items.splice(c.items.findIndex(i => i.el === c.turnDraft.el), 0, { el, kind: "agent" });
+        scrollDown();   // the card is last: its buttons come into view
+      } else { push(el, "agent"); if (c.diagnosing) showVerdict(); }
       break;
-    case "draft": clearStatus(); c.drafts = c.drafts || {}; c.drafts[ev.draft.draft_id] = ticketCard(ev.draft); break;
-    case "ticket": clearStatus(); markSent(ev.ticket); break;
+    }
+    case "draft": clearStatus(); c.drafts = c.drafts || {}; c.turnDraft = c.drafts[ev.draft.draft_id] = ticketCard(ev.draft); drawQuick(); break;
+    case "ticket": clearStatus(); markSent(ev.ticket); drawQuick(); break;
     case "error": clearStatus(); push(h(`<div class="err">${esc(ev.text)}</div>`), "err"); break;
   }
 }
 async function send(body, shown) {
   const c = S.chat; if (c.busy) return;
   if (shown) push(h(`<div class="msg user">${esc(shown)}</div>`), "user");
+  c.turnDraft = null; c.diagnosing = body.action === "diagnose";
   setBusy(true); showStatus(body.action === "diagnose" ? "передаю агенту: получить результат диагностики…" : "агент думает…");
   try { await stream(`/chats/${c.id}/messages`, body, onEvent); }
   catch (e) { clearStatus(); push(h(`<div class="err">${esc(e.message)}</div>`), "err"); }
-  finally { clearStatus(); setBusy(false); }
+  finally { clearStatus(); setBusy(false); c.diagnosing = false; }
 }
 
 // ---- screen 5: ticket card (docs/ticket.md) -------------------------------------------------
@@ -554,8 +634,8 @@ function ticketCard(dr) {
     el.innerHTML = `<div class="th"><b>Заявка на дефектовку · черновик</b>
         <small>${esc(v.model)} · ${esc(v.engine_model)} · ${esc(v.vehicle_id)}</small>
         <small>Проверка ${esc(dr.session_id)} · ${esc(dr.anomaly_type)}</small>
-        <div style="margin-top:6px"><span class="prio ${esc(dr.urgency)}">▲ Приоритет: ${PRIO[dr.urgency] || esc(dr.urgency)}</span></div>
-        <small style="margin-top:4px">${esc(dr.why || "")}</small></div>
+        <div style="margin-top:6px"><span class="prio ${esc(dr.urgency)}">${PRIO_LONG[dr.urgency] || esc(dr.urgency)}</span></div>
+        <small style="margin-top:4px">${esc(priorityReason(c.verdict) || dr.why || "")}</small></div>
       <div class="tb">
         ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
         ${field("operations", "Работы", st.editing.operations ? `<textarea data-f="operations">${esc(ops.join("\n"))}</textarea><div class="hint">одна работа — одна строка</div>` : `<ol>${ops.map(o => `<li>${esc(o)}</li>`).join("")}</ol>`, true)}
@@ -575,7 +655,7 @@ function ticketCard(dr) {
     const ed = e.target.closest("[data-edit]");
     if (ed) { const k = ed.dataset.edit; st.editing[k] = !st.editing[k]; draw(); return; }
     const a = e.target.closest("[data-act]"); if (!a || st.busy) return;
-    if (a.dataset.act === "cancel") { st.cancelled = true; draw(); return; }
+    if (a.dataset.act === "cancel") { st.cancelled = true; draw(); drawQuick(); return; }
     if (c.busy) return;
     st.busy = true; st.error = null; draw();
     const edits = Object.keys(st.edits).length ? st.edits : null;
@@ -588,6 +668,7 @@ function ticketCard(dr) {
     } finally { clearStatus(); setBusy(false); st.busy = false; if (!st.sent) draw(); }
   });
   st.markSent = t => { st.sent = t; draw(); };
+  st.redraw = draw;
   draw(); push(el, "ticket");
   return st;
 }
