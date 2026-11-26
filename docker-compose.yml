@@ -1,9 +1,9 @@
-# Digital Mechanic + the customer's two mocks, as issued.
-# The mocks' code is not in this repository: unpack the customer's archive into data/mock/
-# (see README). Their images are built from that folder as is.
+# Digital Mechanic + the customer's two mocks, as issued (mock/, in the repository by the
+# organizers' leave 26.11). The manuals and the index are not in the repository: see README,
+# "База знаний".
 
 x-mock-build: &mock-build
-  context: ${MOCK_DIR:-./data/mock/neurodvs_hackathon_mock_2026-11-16}
+  context: ${MOCK_DIR:-./mock}
   dockerfile_inline: |
     FROM python:3.12-slim
     ENV PIP_NO_CACHE_DIR=1
@@ -17,6 +17,10 @@ services:
     build: .
     env_file:
       - path: .env
+        required: false
+      # Stand passwords (R-11 login, R-16 admin) kept outside the clone, e.g.
+      # STAND_ENV_FILE=/abs/path/stand.env in .env
+      - path: ${STAND_ENV_FILE:-./stand.env}
         required: false
     environment:
       MOCK_ML_URL: ${MOCK_ML_URL:-http://ml-stub:8001}

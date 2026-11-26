@@ -1,5 +1,6 @@
 """Digital Mechanic API service and its page."""
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -26,6 +27,46 @@ app = FastAPI(
     description="Агент механика автопарка: результат акустической диагностики → объяснение, "
                 "процедуры из руководства этого двигателя со ссылкой на страницу PDF, заявка на дефектовку.",
 )
+
+
+class StandAuth:
+    """R-11: HTTP Basic on everything but /health (the reachability guard reads it).
+
+    Pure ASGI, so the event streams of the chat pass through untouched. The browser asks for
+    the login itself and resends it with every request of the page, phones included."""
+
+    OPEN = ("/health",)
+
+    def __init__(self, app, user: str, password: str, enabled: bool):
+        self.app, self.enabled = app, enabled
+        self.expected = (base64.b64encode(f"{user}:{password}".encode()).decode() if password else "")
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not self.enabled or scope["path"] in self.OPEN:
+            return await self.app(scope, receive, send)
+        if not self.expected:
+            return await self._reply(send, 503, "вход на стенд не настроен: задайте STAND_PASSWORD "
+                                                "или выключите вход STAND_AUTH=off")
+        header = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1")
+        scheme, _, given = header.partition(" ")
+        if scheme.lower() == "basic" and hmac.compare_digest(given.strip().encode(), self.expected.encode()):
+            return await self.app(scope, receive, send)
+        if header:
+            await asyncio.sleep(1.0)            # slows down guessing
+        await self._reply(send, 401, "нужен вход на стенд", [(b"www-authenticate",
+                                                                 b'Basic realm="digital-mechanic", charset="UTF-8"')])
+
+    @staticmethod
+    async def _reply(send, status: int, text: str, extra=()):
+        body = text.encode()
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", b"text/plain; charset=utf-8"),
+                                (b"content-length", str(len(body)).encode()), *extra]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(StandAuth, user=settings.stand_user, password=settings.stand_password,
+                   enabled=settings.stand_auth)
 
 
 async def _probe(client: httpx.AsyncClient, url: str) -> str:
@@ -66,6 +107,7 @@ async def health():
         "fleet": _fleet_status(),
         "manuals": _manuals_status(),
         "index": "ok" if (settings.index_dir / "index.sqlite").is_file() else "missing",
+        "stand_auth": settings.stand_auth,
         "llm": {"provider": settings.llm_provider, "model": settings.llm_model,
                 "key": bool(settings.llm_api_key)},
     }

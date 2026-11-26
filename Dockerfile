@@ -17,6 +17,8 @@ RUN pip install .
 ENV HF_HOME=/opt/hf EMBED_MODEL=intfloat/multilingual-e5-base
 RUN python -c "from sentence_transformers import SentenceTransformer as S; S('intfloat/multilingual-e5-base')"
 
-ENV DATA_DIR=/data
+# The fleet the mocks serve (mock/data, same file as theirs)
+COPY mock/data ./mock/data
+ENV DATA_DIR=/data VEHICLES_PATH=/app/mock/data/vehicles.json
 EXPOSE 8000
 CMD ["uvicorn", "mechanic.app:app", "--host", "0.0.0.0", "--port", "8000"]

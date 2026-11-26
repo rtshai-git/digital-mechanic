@@ -47,6 +47,11 @@ class Settings:
     agent_mode: str = field(default_factory=lambda: _env("AGENT_MODE", "agent"))
     # R-16: password of /admin, separate from the stand login (R-11). Empty: /admin is closed.
     admin_password: str = field(default_factory=lambda: _env("ADMIN_PASSWORD", ""))
+    # R-11: HTTP Basic on everything but /health. On by default; STAND_AUTH=off is the
+    # switch for the pitch. On without STAND_PASSWORD the stand refuses to serve (503).
+    stand_auth: bool = field(default_factory=lambda: _env("STAND_AUTH", "on").lower() not in ("off", "0", "false", "no"))
+    stand_user: str = field(default_factory=lambda: _env("STAND_USER", "jury"))
+    stand_password: str = field(default_factory=lambda: _env("STAND_PASSWORD", ""))
 
     def __post_init__(self):
         # Paths not set explicitly live under DATA_DIR.
@@ -60,10 +65,17 @@ class Settings:
             object.__setattr__(self, "store_path", self.data_dir / "store" / "mechanic.sqlite")
 
 
+# The customer's mocks ship in the repository (allowed by the organizers 26.11): mock/data.
+REPO_MOCK_VEHICLES = Path(__file__).resolve().parent.parent / "mock" / "data" / "vehicles.json"
+
+
 def _find_vehicles(data_dir: Path) -> Path:
-    """The fleet file the mocks serve: data/mock/<customer archive>/data/vehicles.json."""
+    """The fleet file the mocks serve: an archive unpacked into data/mock/<archive>/data/,
+    else the copy in the repository's mock/data/."""
     found = sorted(data_dir.glob("mock/*/data/vehicles.json"))
-    return found[-1] if found else data_dir / "vehicles.json"
+    if found:
+        return found[-1]
+    return REPO_MOCK_VEHICLES if REPO_MOCK_VEHICLES.is_file() else data_dir / "vehicles.json"
 
 
 def load_settings() -> Settings:
