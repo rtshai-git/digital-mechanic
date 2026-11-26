@@ -1,0 +1,46 @@
+# Digital Mechanic + the customer's two mocks, as issued.
+# The mocks' code is not in this repository: unpack the customer's archive into data/mock/
+# (see README). Their images are built from that folder as is.
+
+x-mock-build: &mock-build
+  context: ${MOCK_DIR:-./data/mock/neurodvs_hackathon_mock_2026-11-16}
+  dockerfile_inline: |
+    FROM python:3.12-slim
+    ENV PIP_NO_CACHE_DIR=1
+    WORKDIR /mock
+    COPY requirements.txt ./
+    RUN pip install -r requirements.txt
+    COPY . .
+
+services:
+  mechanic:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MOCK_ML_URL: ${MOCK_ML_URL:-http://ml-stub:8001}
+      MOCK_TOIR_URL: ${MOCK_TOIR_URL:-http://toir-stub:8002}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    ports:
+      - "${MECHANIC_BIND:-127.0.0.1}:${MECHANIC_PORT:-8000}:8000"
+    depends_on:
+      - ml-stub
+      - toir-stub
+    restart: unless-stopped
+
+  ml-stub:
+    build: *mock-build
+    command: ["uvicorn", "mock_ml.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "127.0.0.1:${ML_STUB_PORT:-8001}:8001"
+    restart: unless-stopped
+
+  toir-stub:
+    build: *mock-build
+    command: ["uvicorn", "mock_toir.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    ports:
+      - "127.0.0.1:${TOIR_STUB_PORT:-8002}:8002"
+    restart: unless-stopped

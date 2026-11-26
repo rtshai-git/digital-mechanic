@@ -1,0 +1,46 @@
+"""Deployment settings, read from environment variables (see .env.example)."""
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Customer services (TZ v6, F6): swap mocks for production by changing these.
+    mock_ml_url: str = field(default_factory=lambda: _env("MOCK_ML_URL", "http://127.0.0.1:8001").rstrip("/"))
+    mock_toir_url: str = field(default_factory=lambda: _env("MOCK_TOIR_URL", "http://127.0.0.1:8002").rstrip("/"))
+
+    # Customer data: fleet file and the six PDF manuals.
+    data_dir: Path = field(default_factory=lambda: Path(_env("DATA_DIR", "data")))
+    vehicles_path: Path = field(default_factory=lambda: Path(_env("VEHICLES_PATH", "")))
+    manuals_dir: Path = field(default_factory=lambda: Path(_env("MANUALS_DIR", "")))
+    index_dir: Path = field(default_factory=lambda: Path(_env("INDEX_DIR", "")))
+
+    # Model layer (R-6): provider, model, address and key are deployment settings.
+    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "anthropic"))
+    llm_model: str = field(default_factory=lambda: _env("LLM_MODEL", ""))
+    llm_base_url: str = field(default_factory=lambda: _env("LLM_BASE_URL", ""))
+    llm_api_key: str = field(default_factory=lambda: _env("LLM_API_KEY", ""))
+
+    def __post_init__(self):
+        # Paths not set explicitly live under DATA_DIR.
+        if not str(self.vehicles_path) or str(self.vehicles_path) == ".":
+            object.__setattr__(self, "vehicles_path", _find_vehicles(self.data_dir))
+        if not str(self.manuals_dir) or str(self.manuals_dir) == ".":
+            object.__setattr__(self, "manuals_dir", self.data_dir / "manuals")
+        if not str(self.index_dir) or str(self.index_dir) == ".":
+            object.__setattr__(self, "index_dir", self.data_dir / "index")
+
+
+def _find_vehicles(data_dir: Path) -> Path:
+    """The fleet file the mocks serve: data/mock/<customer archive>/data/vehicles.json."""
+    found = sorted(data_dir.glob("mock/*/data/vehicles.json"))
+    return found[-1] if found else data_dir / "vehicles.json"
+
+
+def load_settings() -> Settings:
+    return Settings()
