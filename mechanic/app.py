@@ -130,6 +130,13 @@ def store():
     return Store(settings.store_path)
 
 
+@app.get("/fleet")
+def fleet_overview():
+    """B3, the chief mechanic: the fleet grouped by the rules over each vehicle's latest check."""
+    from .overview import overview
+    return overview(fleet(), store().tickets())
+
+
 @app.get("/vehicles/{vehicle_id}")
 def get_vehicle(vehicle_id: str):
     """The vehicle card: its manuals, checks newest first and our history of its tickets (FR-15)."""

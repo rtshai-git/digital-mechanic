@@ -102,6 +102,9 @@ def claims(answer: str, ignore: set[float] | None = None) -> list[Claim]:
             a, b = _f(m.group(1)), _f(m.group(2))
             if a > b:
                 continue
+            if a in ignore and b in ignore:   # "с 0,67 до 0,90": two scores of the checks, not a norm
+                taken.append((m.start(), m.end()))
+                continue
             out.append(Claim(m.group(0).strip(), a, b, i))
             taken.append((m.start(), m.end()))
         for m in _SINGLE.finditer(body):
@@ -115,6 +118,8 @@ def claims(answer: str, ignore: set[float] | None = None) -> list[Claim]:
             unit = bool(_UNIT_AFTER.match(body[m.end():]))
             if not (decimal or unit) or v in ignore:
                 continue
+            if not decimal and len(raw.strip()) >= 5:
+                continue  # a part number or designation ("шатун 409051 в двигателе" is not 409051 V)
             if re.match(r"^\s*\.", body[m.end():]) and not unit and body[:m.start()].rstrip().endswith("\n"):
                 continue  # "1." list numbering
             out.append(Claim(raw, v, v, i))

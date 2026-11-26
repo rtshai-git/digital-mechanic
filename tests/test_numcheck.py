@@ -82,3 +82,15 @@ def test_table_item_at_list_line_start_is_not_a_number():
     got = claims("Причины:\n- 11.9 Изношены вкладыши (536.3902150 РЭ, стр. 214).\n11.10 Разрушен шатун.\n"
                  "Зазор 0,25 мм.")
     assert [c.text for c in got] == ["0,25"]
+
+
+def test_range_of_two_check_scores_is_not_a_claim():
+    from mechanic.numcheck import claims
+    assert claims("Оценка выросла с 0,67 до 0,90 за две проверки.", {0.67, 0.9}) == []
+    assert len(claims("Зазор 0,25-0,30 мм.", {0.67, 0.9})) == 1
+
+
+def test_part_number_before_a_preposition_is_not_volts():
+    from mechanic.numcheck import claims
+    assert claims("Эти шатуны вместе с 409051 в одном двигателе ставить нельзя.") == []
+    assert len(claims("Напряжение 14 В на холостых.")) == 1

@@ -73,6 +73,20 @@ main { flex: 1; padding: 12px 12px 110px; }
 .chip.on { background: rgba(0,229,255,.10); color: var(--accent); border-color: rgba(0,229,255,.45); }
 .list { background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
 .row { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+/* B3: chief mechanic */
+.fleetbar { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px; margin-top: 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; font-weight: 600; margin-bottom: 10px; }
+.fleetbar i { font-style: normal; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.fleetbar .q, .ftile.quarantine b { color: var(--high); } .fleetbar .a, .ftile.attention b { color: var(--warn); }
+.fleetbar .n, .ftile.normal b { color: var(--ok); }
+.ftiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.ftile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 72px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ftile b { font-size: 26px; line-height: 1.1; }
+.ftile.on { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
+.fhint { margin: 10px 2px; font-size: 14px; color: var(--muted); }
+.frow .rank { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.frow .why { margin-top: 3px; font-size: 14px; } .frow .tk { color: var(--accent); }
 .row:first-child { border-top: 0; }
 .row:hover { background: var(--bg-3); }
 .row:active { background: var(--chip); }
@@ -346,6 +360,7 @@ async function screenList() {
   if (!S.vehicles.length) S.vehicles = await api("/vehicles");
   const engines = [...new Set(S.vehicles.map(v => v.engine_model))].sort();
   $app.innerHTML = bar("Цифровой механик", "автопарк · " + S.vehicles.length + " машин", { brand: true }) + `<main>
+    <a class="fleetbar" href="#/fleet" id="fleetbar">Главный механик · сводка по парку ›</a>
     <input class="search" id="q" type="search" placeholder="номер, модель, двигатель" value="${esc(S.q)}" autocomplete="off">
     <div class="chips" id="eng"><button class="chip ${S.engine ? "" : "on"}" data-e="">Все</button>
       ${engines.map(e => `<button class="chip ${S.engine === e ? "on" : ""}" data-e="${esc(e)}">${esc(e)}</button>`).join("")}</div>
@@ -370,7 +385,39 @@ async function screenList() {
   document.getElementById("eng").addEventListener("click", e => {
     const b = e.target.closest("[data-e]"); if (!b) return; S.engine = b.dataset.e; screenList(); });
   document.getElementById("list").addEventListener("click", e => {
-    const r = e.target.closest("[data-v]"); if (r) location.hash = "#/v/" + encodeURIComponent(r.dataset.v); });
+    const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
+  api("/fleet").then(o => {   // the counts on the entry to the chief mechanic's view
+    const el = document.getElementById("fleetbar"); if (!el) return;
+    el.innerHTML = `<span>Главный механик</span><span><i class="q">● ${o.counts.quarantine}</i> <i class="a">● ${o.counts.attention}</i> <i class="n">● ${o.counts.normal}</i> ›</span>`;
+  }).catch(() => {});
+}
+
+// ---- B3: the chief mechanic — the fleet by the latest check, a priority list, history on tap ----
+async function screenFleet() {
+  document.body.className = "";
+  const o = await api("/fleet");
+  S.fleetGroup = S.fleetGroup || "quarantine";
+  const tile = g => `<button class="ftile ${g} ${S.fleetGroup === g ? "on" : ""}" data-g="${g}">
+      <b>${o.counts[g]}</b><span>${esc(o.titles[g])}</span></button>`;
+  const PR = { high: "high", medium: "medium", low: "low" };
+  const rows = o.vehicles.filter(r => r.group === S.fleetGroup);
+  const list = rows.length ? rows.map((r, i) => `<div class="row frow" data-v="${esc(r.vehicle_id)}">
+      <div class="rank">${S.fleetGroup === "normal" ? "" : i + 1}</div>
+      <div class="main"><b>${esc(r.model || r.make || r.vehicle_type || "")} · ${esc(r.vehicle_id)}</b>
+        <small>${esc(r.engine_model)} · гаражный ${esc(r.garage_no || "—")} · ${d(r.last_checked_at)}${r.anomaly_score != null ? " · оценка " + num(r.anomaly_score) : ""}</small>
+        <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <span class="tk">заявка ${esc(r.ticket_id)}</span>` : ""}</div></div>
+      ${r.priority && S.fleetGroup !== "quarantine" ? `<span class="prio ${PR[r.priority]}">${PRIO[r.priority]}</span>` : ""}</div>`).join("")
+    : `<div class="empty">Машин в этой группе нет</div>`;
+  $app.innerHTML = bar("Состояние парка", "главный механик · по последней проверке", { back: "#/" }) + `<main>
+    <div class="ftiles">${tile("quarantine")}${tile("attention")}${tile("normal")}</div>
+    <div class="fhint">${{ quarantine: "Высокий приоритет — дефектовка до выпуска в рейс. Первыми — где руководство велит остановить двигатель, дальше по силе отклонения.",
+      attention: "Ближайшее ТО под наблюдением, повторить сбойную запись, проверить узел на следующей проверке.",
+      normal: "Последняя проверка в норме — машина работает." }[S.fleetGroup]} Нажмите на машину — история проверок и график.</div>
+    <div class="list" id="flist">${list}</div></main>`;
+  document.querySelector(".ftiles").addEventListener("click", e => {
+    const b = e.target.closest("[data-g]"); if (b) { S.fleetGroup = b.dataset.g; screenFleet(); } });
+  document.getElementById("flist").addEventListener("click", e => {
+    const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/fleet"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
 }
 
 // ---- screen 2: vehicle and its checks -------------------------------------------------------
@@ -392,7 +439,7 @@ async function screenVehicle(id) {
   const tickets = v.tickets.length ? v.tickets.map(t =>
     `<div class="kv">${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc(t.anomaly_type)} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</div>`).join("")
     : `<div class="kv">Заявок по этой машине нет</div>`;
-  $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: "#/" }) + `<main>
+  $app.innerHTML = bar(`${v.model} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: S.backTo || "#/" }) + `<main>
     ${trendChart(v.sessions)}
     <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
     <div class="section"><h3>Заявки</h3>${tickets}</div>
@@ -829,6 +876,7 @@ async function route() {
   try {
     if (hsh.startsWith("#/v/")) await screenVehicle(decodeURIComponent(hsh.slice(4)));
     else if (hsh.startsWith("#/chat/")) await screenChat(hsh.slice(7));
+    else if (hsh === "#/fleet") await screenFleet();
     else await screenList();
   } catch (e) { $app.innerHTML = bar("Цифровой механик", "", { brand: true }) + `<main><div class="err">${esc(e.message)}</div></main>`; }
   if (!hsh.startsWith("#/chat/")) window.scrollTo(0, 0);
