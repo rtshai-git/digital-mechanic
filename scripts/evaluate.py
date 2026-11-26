@@ -49,6 +49,9 @@ _REFUSAL = re.compile(r"не наш(ё|е)л|не нахожу|нет в рук�
                       r"(назвать|сказать|дать) не могу|не назову|у меня нет|\w+ нет\b", re.IGNORECASE)
 
 
+_CONFLICT = re.compile(r"расхожд|расходят|противореч|по-разному|разные формулировк", re.IGNORECASE)
+
+
 def load():
     return json.loads(SET.read_text(encoding="utf-8"))["questions"]
 
@@ -111,7 +114,7 @@ def record(q, chat, answer, numcheck, seconds):
     score(r, q, {m.doc_id for m in manuals_for(v.engine_model)})
     flag = lambda x: "-" if x is None else ("✓" if x else "✗")
     print(f"{q['id']} k{q['kind']:<2} {v.engine_model:<13} seen={flag(r['seen_ref'])} cite={flag(r['cite_ref'])} "
-          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} foreign={len(r['foreign'])} "
+          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} conflict={flag(r.get('conflict_ok'))} foreign={len(r['foreign'])} "
           f"numcheck1={flag((numcheck or {}).get('first_pass'))} calls={chat.llm_calls} {seconds} s  {q['q']}")
     return r
 
@@ -186,6 +189,9 @@ def score(r, q, own):
         "cite_ref": bool(ref & cited) if ref else None,
         "expect_ok": all(norm(x) in norm(answer) for x in q.get("expect", [])) if q.get("expect") else None,
         "refused": (bool(_REFUSAL.search(answer)) and not foreign) if q.get("refuse") else None,
+        # kind 11: both sides of a contradiction cited and the contradiction named (organisers 26.11)
+        "conflict_ok": (all(any(tuple(x) in cited for x in g) for g in q["conflict"])
+                        and bool(_CONFLICT.search(answer))) if q.get("conflict") else None,
     })
 
 
@@ -215,6 +221,7 @@ def summary(results, model, batch=False):
         "answer cites a reference page": share("cite_ref"),
         "expected numbers in the answer": share("expect_ok"),
         "honest refusal (kinds 8-9)": share("refused"),
+        "contradiction shown with both pages (kind 11)": share("conflict_ok"),
         "answers citing another engine's manual": f"{sum(1 for r in results if r['foreign'])}/{len(results)}",
         "number check passed first time (answers with numbers)":
             f"{sum(first)}/{len(first)} = {sum(first) / len(first):.0%}" if first else "—",

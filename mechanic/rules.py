@@ -18,6 +18,19 @@ PROBABLE = 0.50
 SCORE_HIGH = 0.70
 TREND_DELTA = 0.10
 LEVELS = ("low", "medium", "high")
+# What a priority means for the vehicle (organisers' answer 26.11, 18:45; R-18).
+MEANING = {
+    "high": "дефектовка до выпуска в рейс",
+    "medium": "дефектовка на ближайшем ТО, до него машина работает под наблюдением",
+    "low": "машина работает, узел — проверить на следующей проверке",
+}
+ADVICE = {
+    "high": "Поставьте машину на дефектовку до выпуска в рейс.",
+    "medium": "Дефектовка на ближайшем ТО; до него машина работает под наблюдением.",
+    "low": "Машина работает; узел проверить на следующей проверке.",
+}
+WHEN = {"high": "до выпуска в рейс", "medium": "на ближайшем ТО (до него — под наблюдением)",
+        "low": "на следующей проверке"}
 PRIORITY = {  # class -> (score < 0.70, score >= 0.70)
     "A": ("high", "high"),
     "B": ("medium", "high"),
@@ -79,6 +92,7 @@ class Verdict:
     ticket_allowed: bool = False
     ticket_note: str = ""
     trend: list[float] = field(default_factory=list)   # scores of this code, oldest first
+    referral: str = ""               # no instruction: a ready text of the defect-inspection request
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -183,24 +197,53 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
     text = "; ".join(reasons)
     v.why = f"Приоритет: {priority}. " + text[:1].upper() + text[1:] + "."
 
-    if not v.instruction:
+    if v.trust == "unknown":
+        # Below 0.50 the fault type is not established: no ticket, record again (R-18, variant A).
+        v.ticket_allowed = False
+        v.ticket_note = (f"уверенность {_fmt(conf)} ниже порога {_fmt(PROBABLE)}: тип неисправности не "
+                         "установлен, заявка не оформляется — повторите запись")
+        v.advice = (f"Тип неисправности не установлен (уверенность {_fmt(conf)} — ниже {_fmt(PROBABLE)}). "
+                    "Повторите запись; заявку по этой проверке не оформляем.")
+    elif not v.instruction:
         v.ticket_allowed = False
         v.ticket_note = (f"в руководствах {engine_model} инструкции по {code} нет"
                          + (f" ({v.instruction_note})" if v.instruction_note else "")
                          + " — заявка с работами по руководству не оформляется, нужна дефектовка")
-        v.advice = "Направьте машину на дефектовку, чтобы выяснить источник звука."
+        v.advice = (f"Инструкции в руководстве нет — направьте машину на дефектовку {WHEN[priority]}, "
+                    "чтобы выяснить источник звука. Текст рекомендации — ниже.")
+        v.referral = _referral(v)
     else:
         v.ticket_allowed = True
-        v.ticket_note = ("тип не подтверждён: заявка — на дефектовку узла по признакам"
-                         if v.trust == "unknown" else "заявка — по команде механика")
+        v.ticket_note = "заявка — по команде механика"
         if v.stop_pages:
             v.advice = "Двигатель не эксплуатировать до устранения: руководство велит остановить двигатель."
-        elif priority == "high":
-            v.advice = "Поставьте машину на дефектовку в ближайшее время."
-        elif priority == "medium":
-            v.advice = "Дефектовка в ближайшие дни, до ближайшего ТО."
         else:
-            v.advice = "Проверить при очередном ТО, следить за повторными проверками."
+            v.advice = ADVICE[priority]
     if quality == "warning":
-        v.advice = "Запись с помехами — лучше повторить запись. " + v.advice
+        v.advice = ("Запись с помехами — " + v.advice[:1].lower() + v.advice[1:] if v.trust == "unknown" else
+                    "Запись с помехами — результат может быть неточным, лучше повторить запись. " + v.advice)
+        if v.ticket_allowed:
+            v.ticket_note += "; запись с помехами — отправка только кнопкой «Отправить» после предупреждения"
     return v
+
+
+def _referral(v: Verdict) -> str:
+    """The defect-inspection recommendation the mechanic copies when the manual has no instruction."""
+    noise = ", запись с помехами" if v.signal_quality == "warning" else ""
+    lines = [
+        "Рекомендация на дефектовку",
+        f"Машина {v.vehicle_id}, двигатель {v.engine_model}.",
+        f"Акустическая проверка {v.session_id}: {v.anomaly_type} «{v.anomaly_title or v.anomaly_type}», "
+        f"оценка отклонения {_fmt(v.anomaly_score)}, уверенность {_fmt(v.confidence)}{noise}"
+        f"{', модель ' + v.model_version if v.model_version else ''}.",
+    ]
+    if v.symptoms:
+        lines.append(f"Признаки: {v.symptoms.rstrip('.')}.")
+    if len(v.trend) >= 2:
+        lines.append("Оценка по этому коду: " + " → ".join(_fmt(x) for x in v.trend) + ".")
+    lines.append(f"Приоритет: {v.priority} — {MEANING[v.priority]}.")
+    lines.append(f"В руководствах {v.engine_model} инструкции по этому типу неисправности нет"
+                 + (f" ({v.instruction_note})" if v.instruction_note else "")
+                 + ", поэтому заявка с работами по руководству не оформлена.")
+    lines.append("Прошу провести дефектовку узла и установить источник звука.")
+    return "\n".join(lines)

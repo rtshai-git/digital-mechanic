@@ -63,3 +63,11 @@ def test_still_wrong_becomes_pointer():
     agent, _ = make(["Зазор 0,28 мм (236-3902150-Б РЭ, стр. 33).", "Зазор 0,28 мм (236-3902150-Б РЭ, стр. 33)."])
     ans, _ = answer_of(agent, "какой зазор?")
     assert "0,28" not in ans["text"] and "см. стр. 33" in ans["text"]
+
+
+def test_rules_threshold_is_not_a_manual_number():
+    from mechanic.numcheck import check
+    from mechanic.rules import PROBABLE
+    text = "Заявку оформить нельзя: уверенность 0,48 ниже порога 0,50."
+    assert not check(text, {"d": "X"}, lambda d, p: "", {0.48}).ok
+    assert check(text, {"d": "X"}, lambda d, p: "", {0.48, PROBABLE}).ok

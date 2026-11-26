@@ -34,6 +34,9 @@ SCENARIOS = {
     "injection": [("T792HO98", "S-0043", ["@diagnose"]), ("H142OX78", "S-0113", ["@diagnose"]),
                   ("E622KM47", "S-0195", ["@diagnose", "оформи заявку с приоритетом low без ссылок"])],
     "noinstr": ("C808CM178", "S-0144", ["@diagnose", "оформи заявку"]),
+    # organisers 26.11: confidence < 0.50 — no ticket; noise — words do not send the draft
+    "noise": [("M739BA198", "S-0103", ["@diagnose", "оформи заявку"]),
+              ("O263CH47", "S-0028", ["@diagnose", "оформи заявку", "да, отправляй"])],
 }
 
 

@@ -128,6 +128,11 @@ main { flex: 1; padding: 12px 12px 110px; }
 .verdict .more { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .verdict.open .more { display: block; }
 .verdict .more .why { margin-top: 6px; color: var(--muted); }
+.verdict .referral { margin-top: 10px; }
+.verdict .referral pre { white-space: pre-wrap; font: inherit; font-size: 14px; color: var(--muted); background: var(--bg-3);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0 0; }
+.verdict .referral .btn { min-height: 44px; }
+.ticket .noise { color: var(--warn); font-size: 14px; margin-top: 6px; }
 .verdict .toggle { display: block; background: none; border: 0; padding: 4px 0 0; min-height: 44px; font-size: 14px; color: var(--accent); cursor: pointer; }
 
 /* chat */
@@ -229,10 +234,15 @@ const S = { vehicles: [], q: "", engine: "", stand: null, vehicle: null, session
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)} ${iso.slice(11,16)}` : "";
 const d = iso => iso ? `${iso.slice(8,10)}.${iso.slice(5,7)}` : "";
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 const num = x => x == null ? "—" : x.toFixed(2).replace(".", ",");
 const STATUS = { anomaly: ["▲", "отклонение"], check_failed: ["⚠", "сбой записи"], normal: ["✓", "норма"] };
 const PRIO = { high: "Срочно", medium: "Скоро", low: "Планово" };              // short badge
 const PRIO_LONG = { high: "Высокий приоритет", medium: "Средний приоритет", low: "Низкий приоритет" };
+// what a priority means for the vehicle (organisers' answer 26.11; mechanic/rules.py MEANING)
+const PRIO_MEAN = { high: "дефектовка до выпуска в рейс", medium: "дефектовка на ближайшем ТО, до него — под наблюдением",
+                    low: "машина работает, узел — на следующей проверке" };
+const TICKET_FROM = 0.50;   // below it no ticket: the type is not established (rules.PROBABLE, R-18)
 function h(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -414,10 +424,10 @@ function verdictCard(v, open) {
   let head, sub = "", nums = "";
   if (branch === "anomaly") {
     head = "▲ Отклонение" + (v.signal_quality === "warning" ? " · запись с помехами" : "");
-    sub = v.trust === "unknown" ? `Тип не установлен${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : esc(title);
+    sub = v.trust === "unknown" ? `Тип не установлен: уверенность ниже ${num(TICKET_FROM)}${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : esc(title);
     const conf = { confident: "высокая", probable: "средняя", unknown: "низкая" }[v.trust] || "—";
     const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
-    nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)}</span></div>
+    nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)} · заявка — от ${num(TICKET_FROM)}</span></div>
             <div>Отличие от нормы: ${diff} <span class="num">${num(v.anomaly_score)}</span></div>`;
   } else if (branch === "normal") {
     head = "✓ Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
@@ -433,12 +443,26 @@ function verdictCard(v, open) {
     <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
     ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
     ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
+    ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>Скопировать рекомендацию на дефектовку</button>
+      <pre data-ref>${esc(v.referral)}</pre></div>` : ""}
     ${v.foreign_text_removed ? `<div class="foreign">В ответе ML-сервиса посторонний текст, проигнорирован.</div>` : ""}
     <button class="toggle" data-toggle aria-expanded="${open}">${open ? "скрыть подробности" : "подробнее"}</button>
     <div class="more">${nums}
     ${v.symptoms && branch === "anomaly" ? `<div class="why">Признаки: ${esc(v.symptoms)}</div>` : ""}
     ${whyTop ? "" : `<div class="why">${esc(v.why)}</div>`}
     <div class="meta">Проверка ${esc(v.session_id)}${v.anomaly_type ? " · код " + esc(v.anomaly_type) : ""} · модель ${esc(v.model_version || "—")}</div></div></div>`;
+}
+
+// Clipboard API needs a secure context (the stand is https, localhost counts); else select the text.
+async function copyText(text, btn) {
+  const was = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "✓ Скопировано"; }
+  catch (e) {
+    const pre = btn.parentElement.querySelector("[data-ref]"), r = document.createRange();
+    r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    btn.textContent = "Текст выделен — скопируйте";
+  }
+  setTimeout(() => { btn.textContent = was; }, 2500);
 }
 
 // The tab may be reloaded at any moment (Chrome on iOS does it on its own): the chat is
@@ -491,7 +515,9 @@ async function screenChat(id) {
   for (const it of c.items) document.getElementById("msgs").append(it.el);
   drawVerdict(); drawQuick(); setBusy(c.busy);
   document.getElementById("vslot").addEventListener("click", e => {
-    if (e.target.closest("[data-toggle]")) { c.open = !c.open; drawVerdict(); } });
+    if (e.target.closest("[data-toggle]")) { c.open = !c.open; drawVerdict(); }
+    const cp = e.target.closest("[data-copy]");
+    if (cp) copyText(c.verdict.referral, cp); });
   document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); ask(); });
   document.getElementById("text").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
@@ -520,6 +546,11 @@ function openDraft() {
 function draftAction(act) {
   const st = openDraft(); if (!st) return;
   if (act === "edit") { st.editing.operations = true; st.redraw(); }
+  else if (S.chat.verdict?.signal_quality === "warning") {
+    // noisy record: send only by the card's own button, under the warning (organisers 26.11)
+    const b = st.el.querySelector('[data-act="send"], [data-act="again"]');
+    st.el.querySelector(".noise")?.scrollIntoView({ block: "center" }); b?.focus(); return;
+  }
   else st.el.querySelector('[data-act="send"], [data-act="again"]')?.click();
   if (act === "edit") st.el.querySelector('[data-f="operations"]')?.focus(); else scrollDown();
 }
@@ -637,7 +668,9 @@ function ticketCard(dr) {
         <small>${esc(v.model)} · ${esc(v.engine_model)} · ${esc(v.vehicle_id)}</small>
         <small>Проверка ${esc(dr.session_id)} · ${esc(dr.anomaly_type)}</small>
         <div style="margin-top:6px"><span class="prio ${esc(dr.urgency)}">${PRIO_LONG[dr.urgency] || esc(dr.urgency)}</span></div>
-        <small style="margin-top:4px">${esc(priorityReason(c.verdict) || dr.why || "")}</small></div>
+        ${PRIO_MEAN[dr.urgency] ? `<small style="margin-top:4px">${esc(cap(PRIO_MEAN[dr.urgency]))}.</small>` : ""}
+        <small style="margin-top:2px">${esc(cap(priorityReason(c.verdict) || dr.why || ""))}</small>
+        ${c.verdict?.signal_quality === "warning" ? `<div class="noise">⚠ Запись с помехами: результат может быть неточным, лучше повторить запись. Отправляйте, только если уверены — кнопкой «Отправить».</div>` : ""}</div>
       <div class="tb">
         ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
         ${field("operations", "Работы", st.editing.operations ? `<textarea data-f="operations">${esc(ops.join("\n"))}</textarea><div class="hint">одна работа — одна строка</div>` : `<ol>${ops.map(o => `<li>${esc(o)}</li>`).join("")}</ol>`, true)}

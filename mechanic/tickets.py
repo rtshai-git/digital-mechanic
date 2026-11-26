@@ -79,8 +79,6 @@ def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str
     if errors:
         raise TicketError("черновик не прошёл проверку: " + "; ".join(errors))
     conclusion = conclusion.strip()
-    if verdict.trust == "unknown" and "не подтвержд" not in conclusion.lower():
-        conclusion = conclusion.rstrip(". ") + ". Тип не подтверждён."
     ticket = {"vehicle_id": vehicle_id, "session_id": session_id, "anomaly_type": verdict.anomaly_type,
               "conclusion": conclusion, "urgency": verdict.priority, "operations": ops,
               "spare_parts": parts, "references": refs}

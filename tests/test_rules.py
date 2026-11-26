@@ -43,8 +43,27 @@ def test_confident_with_trend(fleet):
 def test_noise_low_confidence(fleet):
     r = verdict(fleet, "M739BA198", "S-0103")
     assert (r.trust, r.priority) == ("unknown", "medium")
-    assert r.ticket_allowed and "не подтверждён" in r.ticket_note
-    assert r.advice.startswith("Запись с помехами")
+    # below 0.50: no ticket, record again, the threshold named (R-18, variant A)
+    assert not r.ticket_allowed and "ниже порога 0,50" in r.ticket_note
+    assert r.advice.startswith("Запись с помехами") and "Повторите запись" in r.advice
+
+
+def test_noise_with_probable_type_needs_the_button(fleet):
+    r = verdict(fleet, "O263CH47", "S-0028")
+    assert (r.trust, r.signal_quality, r.ticket_allowed) == ("probable", "warning", True)
+    assert "кнопкой «Отправить»" in r.ticket_note and r.advice.startswith("Запись с помехами")
+
+
+def test_advice_follows_the_meaning_of_the_priority(fleet):
+    r = verdict(fleet, "B418HK98", "S-0009")
+    assert r.priority == "high" and "до выпуска в рейс" in r.advice
+
+
+def test_no_instruction_gives_a_referral_text(fleet):
+    r = verdict(fleet, "T801PO178", "S-0046")
+    assert not r.ticket_allowed and r.referral.startswith("Рекомендация на дефектовку")
+    assert "T801PO178" in r.referral and "S-0046" in r.referral and r.anomaly_type in r.referral
+    assert "инструкции по этому типу неисправности нет" in r.referral
 
 
 def test_no_instruction(fleet):
@@ -89,3 +108,18 @@ def test_all_checks_evaluate(fleet):
             branches[r.branch] = branches.get(r.branch, 0) + 1
             assert not (r.branch != "anomaly" and r.ticket_allowed)
     assert branches == {"normal": 111, "anomaly": 69, "check_failed": 15}
+
+
+def test_words_do_not_confirm_a_draft_on_a_noisy_record(fleet):
+    from types import SimpleNamespace
+    from mechanic.agent import Agent
+    saved = []
+    d = SimpleNamespace(id="D1", confirmed=False, ticket_id=None, shown_at=0, ticket={}, status="shown")
+    store = SimpleNamespace(save_draft=lambda *a: saved.append(a))
+    me = SimpleNamespace(store=store)
+    for sid, confirmed in (("S-0028", False), ("S-0009", True)):
+        vid = "O263CH47" if sid == "S-0028" else "B418HK98"
+        d.confirmed = False
+        chat = SimpleNamespace(verdict=verdict(fleet, vid, sid), drafts={"D1": d}, user_turns=1, id="c")
+        Agent._maybe_confirm_by_words(me, chat, "да, отправляй")
+        assert d.confirmed is confirmed, sid

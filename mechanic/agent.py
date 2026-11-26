@@ -274,7 +274,8 @@ class Agent:
     def _numcheck(self, chat: Chat, answer: str):
         from .numcheck import check
         docs = {m.doc_id: m.manual for m in manuals_for(chat.vehicle.engine_model)}
-        ignore = set()
+        from .rules import CONFIDENT, PROBABLE, SCORE_HIGH
+        ignore = {CONFIDENT, PROBABLE, SCORE_HIGH}   # the rules' thresholds are not manual numbers
         v = chat.verdict
         if v:
             ignore.update(x for x in (v.anomaly_score, v.confidence) if x is not None)
@@ -329,7 +330,12 @@ class Agent:
         yield {"type": "final", "text": "Не успел закончить ответ за отведённое число шагов. Уточните вопрос."}
 
     def _maybe_confirm_by_words(self, chat: Chat, text: str) -> None:
-        """«да», «отправляй», «создай заявку» after a shown draft confirm the latest draft."""
+        """«да», «отправляй», «создай заявку» after a shown draft confirm the latest draft.
+
+        Not on a noisy record: then only «Отправить» under the card, where the warning is shown,
+        confirms it (organisers' answer 26.11, 18:44)."""
+        if chat.verdict and chat.verdict.signal_quality == "warning":
+            return
         pending = [d for d in chat.drafts.values() if not d.confirmed and not d.ticket_id
                    and d.shown_at < chat.user_turns]
         if pending and _CONFIRM.search(text):
@@ -474,6 +480,9 @@ class Agent:
             return f"черновика {draft_id} нет", True, []
         if d.ticket_id:
             return f"заявка уже создана: {d.ticket_id}", False, []
+        if not d.confirmed and chat.verdict and chat.verdict.signal_quality == "warning":
+            return ("запись с помехами: черновик отправляется только кнопкой «Отправить» на карточке, где "
+                    "показано предупреждение; попроси механика нажать её"), True, []
         try:
             rec = await submit(self.toir_url, self.store, chat.id, d)
         except TicketError as e:
