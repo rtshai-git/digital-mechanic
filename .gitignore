@@ -17,3 +17,6 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+
+# Evaluation runs: answers quote the customer manuals
+eval/results/
