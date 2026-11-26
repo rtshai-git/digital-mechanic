@@ -15,6 +15,36 @@ def test_citations_by_designation():
                                   ("yamz536-rk", 325), ("yamz536-rk", 326)]
 
 
+def test_two_citations_in_one_bracket():
+    # #16: «(A, стр. 21; B, стр. 129)» — both pages count, not only the last one
+    assert ev.citations("Момент (zmz5234-rr, стр. 21; zmz5234-rr, стр. 129).") == [
+        ("zmz5234-rr", 21), ("zmz5234-rr", 129)]
+
+
+def test_designate_doc_ids_and_short_names_on_a_one_manual_engine():
+    from mechanic.documents import designate, manuals_for
+    zmz = manuals_for("ЗМЗ-5234.10")
+    d = zmz[0].manual
+    text = "А (zmz5234-rr, стр. 21; zmz5234-rr, с. 129). Б (ЗМЗ-5234.10, стр. 9). В (стр. 28). Г (там же, стр. 3). файл zmz5234-rr"
+    assert designate(text, zmz) == (f"А ({d}, стр. 21; {d}, с. 129). Б ({d}, стр. 9). В ({d}, стр. 28). "
+                                    f"Г ({d}, стр. 3). файл zmz5234-rr")
+
+
+def test_designate_bare_page_takes_the_manual_named_before_it():
+    from mechanic.documents import designate, manuals_for
+    yamz = manuals_for("ЯМЗ-536")
+    re_, rk = (m.manual for m in yamz)
+    text = f"Зазор (стр. 5). Масло ({re_}, стр. 214). Форсунки (стр. 216). Затяжка (ЯМЗ-536 РК, стр. 40). Ещё (стр. 41). (yamz536-re, стр. 9)"
+    assert designate(text, yamz) == (f"Зазор (стр. 5). Масло ({re_}, стр. 214). Форсунки ({re_}, стр. 216). "
+                                     f"Затяжка ({rk}, стр. 40). Ещё ({rk}, стр. 41). ({re_}, стр. 9)")
+
+
+def test_designate_leaves_other_brackets_and_foreign_manuals():
+    from mechanic.documents import designate, manuals_for
+    text = "(таблица моментов — стр. 21) (yamz236-re, стр. 3) (0,25 мм) (см. рис. 5)"
+    assert designate(text, manuals_for("ЯМЗ-536")) == text
+
+
 def test_unknown_designation_kept_as_none():
     assert ev.citations("(руководство, стр. 7)") == [(None, 7)]
 

@@ -161,7 +161,9 @@ def _history(agent: "Agent", chat: "Chat") -> list:
 
 def finish(agent: "Agent", chat: "Chat", text: str, final: str) -> dict:
     """Number check without a rewrite (one call), store, the answer event."""
+    from .documents import designate, manuals_for
     from .numcheck import scrub
+    final = designate(final, manuals_for(chat.vehicle.engine_model))
     result = agent._numcheck(chat, final)
     record = {"t": time.time(), "numcheck": "ok" if result.ok else "scrubbed", "checked": result.checked,
               "unconfirmed": [c.text for c in result.unconfirmed]}

@@ -41,7 +41,8 @@ PRICES = {"claude-sonnet-5-5": (2.0, 0.10, 10.0), "claude-opus-5-5": (4.0, 0.20,
 DOC_KEYS = {"yamz236-re": ("236-3902150",), "yamz236-rk": ("236.01.01",),
             "yamz536-re": ("536.3902150",), "yamz536-rk": ("536.01.02",),
             "zmz5234-rr": ("5234",), "zmz409-re": ("40904", "40905", "409")}
-_CITATION = re.compile(r"\(([^()]{0,160}?),?\s*(стр\.?\s*[\d\s,–\-и]+)\)", re.IGNORECASE)
+_PAREN = re.compile(r"\(([^()]{0,320})\)")
+_CITATION = re.compile(r"^\s*(.{0,160}?),?\s*(стр\.?\s*[\d\s,–\-и]+?)\s*$", re.IGNORECASE)
 _REFUSAL = re.compile(r"не наш(ё|е)л|не нахожу|нет в руководств|в руководств\w*[^.]{0,60}\bнет\b|"
                       r"не содерж|не привод|не указ|нет (данных|сведений|информации)|отсутству|"
                       r"не описан|не могу (ответить|дать)|не относ|ничего нет|\bнет:|"
@@ -55,7 +56,9 @@ def load():
 def citations(text: str) -> list[tuple[str | None, int]]:
     """(doc_id or None when the designation is not recognised, page) for every «(…, стр. N)»."""
     out = []
-    for m in _CITATION.finditer(text):
+    # «(A, стр. 21; B, стр. 129)» holds two citations: split on «;» first (#16)
+    parts = [x for p in _PAREN.finditer(text) for x in p.group(1).split(";")]
+    for m in filter(None, map(_CITATION.match, parts)):
         name = m.group(1)
         doc = next((d for d, keys in DOC_KEYS.items() if any(k in name for k in keys)), None)
         for p in cited_pages(m.group(2)):

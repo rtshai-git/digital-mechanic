@@ -261,10 +261,11 @@ function refLabel(manual) {
   return /эксплуатац/i.test(manual) ? "Руководство по эксплуатации" : "Руководство по ремонту";
 }
 function refRegex() {
-  const ms = (S.vehicle?.manuals || []).map(m => m.manual).sort((a, b) => b.length - a.length)
+  // designations, and doc ids for answers written before #16 was fixed
+  const ms = (S.vehicle?.manuals || []).flatMap(m => [m.manual, m.doc_id]).sort((a, b) => b.length - a.length)
     .map(m => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!ms.length) return null;
-  return new RegExp(`\\(?\\s*(${ms.join("|")})\\s*[,·]?\\s*(?:с|стр)\\.\\s*(\\d+)((?:\\s*[,и–-]\\s*\\d+)*)\\s*\\)?`, "g");
+  return new RegExp(`\\(?\\s*(${ms.join("|")})\\s*[,·]?\\s*(?:с|стр)\\.\\s*(\\d+)((?:\\s*[,и–-]\\s*(?:стр\\.\\s*)?\\d+)*)\\s*\\)?`, "g");
 }
 // A reference chip opens the page (screen 6) with the numbers of the fact before it marked.
 const NUM = /\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?/g;
@@ -281,7 +282,8 @@ function refShort(manual) {
   return refLabel(manual);
 }
 function refChip(manual, page, more, before) {
-  const m = (S.vehicle?.manuals || []).find(x => x.manual === manual);
+  const m = (S.vehicle?.manuals || []).find(x => x.manual === manual || x.doc_id === manual);
+  if (m) manual = m.manual;
   const label = `${esc(refShort(manual))}, стр. ${page}${more ? esc(more) : ""}`;
   if (!m) return `<span class="ref" title="${esc(manual)}">${label}</span>`;
   const hl = before == null ? [] : [...new Set(factBefore(before).match(NUM) || [])].slice(-6);

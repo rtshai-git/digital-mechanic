@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import AsyncIterator
 
 from . import faults
-from .documents import manuals_for
+from .documents import designate, manuals_for
 from .fleet import Fleet, Vehicle
 from .llm import Adapter, LLMError, ToolCall, ToolSpec
 from .mlclient import MLError, diagnose as ml_diagnose
@@ -242,6 +242,7 @@ class Agent:
                 yield ev
         if final is None:
             return
+        final = designate(final, manuals_for(chat.vehicle.engine_model))
         result = self._numcheck(chat, final)
         record = {"t": time.time(), "numcheck": "ok" if result.ok else "rewrite", "checked": result.checked,
                   "unconfirmed": [c.text for c in result.unconfirmed]}
@@ -259,6 +260,7 @@ class Agent:
                     final = ev["text"]
                 else:
                     yield ev
+            final = designate(final, manuals_for(chat.vehicle.engine_model))
             result = self._numcheck(chat, final)
             record["after_rewrite"] = [c.text for c in result.unconfirmed]
             if not result.ok:

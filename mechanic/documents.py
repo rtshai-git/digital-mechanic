@@ -4,6 +4,7 @@
 Search is filtered by the engine's documents before ranking, so a manual of
 another engine can never be cited (NFR-4).
 """
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,3 +55,57 @@ def manuals_for(engine_model: str) -> list[Manual]:
 
 def manual_path(manuals_dir: Path, doc_id: str) -> Path:
     return manuals_dir / MANUALS[doc_id].filename
+
+
+
+_PAREN = re.compile(r"\(([^()]{1,320})\)")
+_PART = re.compile(r"^(\s*)(.*?)[\s,:—–-]*((?:с|стр)\.\s*\d.*)$", re.S)
+_SAME = re.compile(r"^(?:там же|также|то же|см\.)?$", re.I)
+_MANUALISH = re.compile(r"zmz|ямз|змз|yamz|руковод|\bр[эрк]\b", re.I)
+
+
+def designate(text: str, manuals: list[Manual]) -> str:
+    """Every citation in the answer names its manual by designation, as the page and the ticket
+    expect (#16). The model sometimes writes the tool's doc id («zmz5234-rr, стр. 21»), shortens a
+    long ZMZ designation («ЗМЗ-5234.10, стр. 9») or leaves a bare «(стр. 214)» after a named one.
+
+    A bare or «там же» citation takes the manual named last before it (or the only manual of
+    the engine); a manual-like name maps by doc id, by kind (РЭ/РК) or to the only manual.
+    Anything else is left as written.
+    """
+    if not manuals:
+        return text
+    single = manuals[0] if len(manuals) == 1 else None
+    last = single
+
+    def which(name: str) -> Manual | None:
+        n = name.lower()
+        for m in manuals:
+            if m.manual.lower() in n or m.doc_id in n:
+                return m
+        if not _MANUALISH.search(n):
+            return None
+        if single:
+            return single
+        kind = "РК" if re.search(r"\bрк\b|ремонт", n) else "РЭ" if re.search(r"\bрэ\b|эксплуат", n) else None
+        hits = [m for m in manuals if kind and m.manual.endswith(kind)]
+        return hits[0] if len(hits) == 1 else None
+
+    def fix(mo: re.Match) -> str:
+        nonlocal last
+        out = []
+        for part in mo.group(1).split(";"):
+            pm = _PART.match(part)
+            if not pm:
+                out.append(part)
+                continue
+            lead, name, pages = pm.groups()
+            m = which(name) or (last if _SAME.match(name.strip()) else None)
+            if m is None:
+                out.append(part)
+                continue
+            last = m
+            out.append(part if m.manual in name else f"{lead}{m.manual}, {pages}")
+        return "(" + ";".join(out) + ")"
+
+    return _PAREN.sub(fix, text)
