@@ -93,6 +93,7 @@ class Verdict:
     ticket_note: str = ""
     trend: list[float] = field(default_factory=list)   # scores of this code, oldest first
     referral: str = ""               # no instruction: a ready text of the defect-inspection request
+    history: list[str] = field(default_factory=list)  # B1: against earlier checks and tickets (memory.py)
 
     def as_dict(self) -> dict:
         return asdict(self)

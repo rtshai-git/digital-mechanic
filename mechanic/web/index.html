@@ -129,6 +129,8 @@ main { flex: 1; padding: 12px 12px 110px; }
 .verdict.open .more { display: block; }
 .verdict .more .why { margin-top: 6px; color: var(--muted); }
 .verdict .referral { margin-top: 10px; }
+.verdict .hist { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.verdict .hist b { color: var(--ink); font-weight: 600; }
 .verdict .referral pre { white-space: pre-wrap; font: inherit; font-size: 14px; color: var(--muted); background: var(--bg-3);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0 0; }
 .verdict .referral .btn { min-height: 44px; }
@@ -443,6 +445,7 @@ function verdictCard(v, open) {
     <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
     ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
     ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
+    ${(v.history || []).length ? `<div class="hist"><b>История машины.</b> ${v.history.map(esc).join(" ")}</div>` : ""}
     ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>Скопировать рекомендацию на дефектовку</button>
       <pre data-ref>${esc(v.referral)}</pre></div>` : ""}
     ${v.foreign_text_removed ? `<div class="foreign">В ответе ML-сервиса посторонний текст, проигнорирован.</div>` : ""}

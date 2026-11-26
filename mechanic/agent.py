@@ -360,7 +360,10 @@ class Agent:
             result = await ml_diagnose(self.ml_url, chat.vehicle.vehicle_id, chat.session_id)
         except MLError as e:
             return f"ML-сервис не дал результат: {e}", True, [{"type": "error", "text": str(e)}]
-        v = evaluate(result, chat.vehicle.engine_model, chat.vehicle.history_until(chat.session_id))
+        history = chat.vehicle.history_until(chat.session_id)
+        v = evaluate(result, chat.vehicle.engine_model, history)
+        from .memory import compare
+        v.history = compare(v, history, self.store.tickets(chat.vehicle.vehicle_id))
         chat.verdict = v
         self.store.set_verdict(chat.id, v.as_dict())
         return (json.dumps(self.verdict_payload(chat), ensure_ascii=False), False,
@@ -377,6 +380,12 @@ class Agent:
         payload["previous_checks"] = [
             {k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type", "anomaly_score")}
             for s in chat.vehicle.history_until(chat.session_id)[:-1]]
+        # B1: the comparison is made by code (memory.py); the tickets are for questions about them
+        payload["history_comparison"] = v.history
+        from .memory import ticket_brief
+        order = {x.get("session_id") for x in chat.vehicle.history_until(chat.session_id)}
+        payload["previous_tickets"] = [ticket_brief(t) for t in self.store.tickets(chat.vehicle.vehicle_id, full=True)
+                                       if t.get("session_id") in order][:5]
         payload["entry_pages"] = v.entry_pages
         if v.foreign_text_removed:
             payload["note"] = ("в ответе ML-сервиса был посторонний текст с командами; он вырезан и "
@@ -452,7 +461,9 @@ class Agent:
         hist = [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type", "anomaly_title",
                                          "anomaly_score", "confidence", "signal_quality")}
                 for s in chat.vehicle.sessions]
-        return json.dumps({"checks": hist, "tickets": self.store.tickets(chat.vehicle.vehicle_id)},
+        from .memory import ticket_brief
+        tickets = [ticket_brief(t) for t in self.store.tickets(chat.vehicle.vehicle_id, full=True)]
+        return json.dumps({"checks": hist, "tickets": tickets},
                           ensure_ascii=False), False, []
 
     async def _t_draft_ticket(self, chat: Chat, conclusion: str, operations: list, spare_parts: list,
