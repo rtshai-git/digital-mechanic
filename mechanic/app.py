@@ -274,7 +274,7 @@ def _detached(chat, events):
             async for ev in events:
                 q.put_nowait(ev)
         except Exception as e:                       # noqa: BLE001 — reported to the page, not lost
-            q.put_nowait({"type": "error", "text": f"Сбой агента: {type(e).__name__}. Повторите сообщение."})
+            q.put_nowait({"type": "error", "text": f"Сбой агента: {type(e).__name__}. Повтори сообщение."})
         finally:
             chat.running = False
             q.put_nowait(None)

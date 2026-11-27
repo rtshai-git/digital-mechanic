@@ -55,7 +55,35 @@ button, input, textarea { font: inherit; color: inherit; }
 .prio.medium { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.45); color: var(--medium); }
 .prio.low { background: rgba(34,197,94,.14); border-color: rgba(34,197,94,.45); color: var(--low); }
 
-main { flex: 1; padding: 12px 12px 110px; }
+main { flex: 1; padding: 12px 12px 28px; }
+/* #25, the mechanic's home: one field, the last vehicles */
+.sfield { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 14px; min-height: 56px; border-radius: 14px;
+  border: 1px solid var(--line-hi); background: var(--card); color: var(--muted); transition: border-color .15s, box-shadow .15s; }
+.sfield:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,255,.15); color: var(--accent); }
+.sfield input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 19px; padding: 12px 0; color: var(--ink); }
+.sfield input::placeholder { color: #8b8b94; }
+.shint { color: var(--muted); font-size: 13px; margin: 6px 4px 16px; }
+.lbl2 { margin: 0 4px 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; color: var(--accent); }
+#res .row { min-height: 64px; } #res .prio { flex: none; }
+.menu-b { background: none; border: 1px solid var(--line); border-radius: 10px; color: inherit; font-size: 22px; width: 44px; height: 44px; cursor: pointer; }
+.menu { position: absolute; right: 12px; z-index: 6; margin-top: 4px; min-width: 240px; background: var(--card); border: 1px solid var(--line-hi);
+  border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.menu a { display: block; padding: 12px 14px; color: var(--ink); text-decoration: none; border-top: 1px solid var(--line); font-weight: 600; }
+.menu a:first-child { border-top: 0; } .menu a small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
+.app { position: relative; }
+.foot .stand { border-top: 1px solid var(--line); padding: 8px 14px calc(env(safe-area-inset-bottom) + 8px); }
+/* #25, vehicle screen: the verdict first, the rest folded */
+.vwhen { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; margin: 0 2px 6px; min-height: 24px; }
+.linkb { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; min-height: 44px; padding: 0 4px; }
+.verdict.wait { border-left-color: var(--accent); min-height: 72px; display: flex; align-items: center; }
+.btn.wide { display: block; width: 100%; font-size: 17px; padding: 15px 18px; border-radius: 12px; margin-bottom: 10px; }
+.asks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+details.fold { padding: 0 14px; } details.fold > summary { cursor: pointer; min-height: 52px; display: flex; align-items: center;
+  font-weight: 600; list-style: none; } details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "▾"; margin-left: auto; color: var(--muted); } details.fold[open] > summary::after { content: "▴"; }
+details.fold[open] { padding-bottom: 12px; }
+.mbook { display: block; width: 100%; text-align: left; background: var(--bg-3); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; margin-top: 8px; cursor: pointer; } .mbook small { display: block; color: var(--muted); font-size: 13px; }
 .screen-chat main { padding-bottom: 12px; }
 
 /* inputs: dark field, accent focus ring */
@@ -295,7 +323,7 @@ const LOGO = `<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fil
 function bar(title, sub, { back, right, brand } = {}) {
   const t = brand ? `<b>${esc(title)}<span class="for">для НейроДВС</span></b>` : `<b>${esc(title)}</b>`;
   return `<div class="bar-wrap"><header class="bar">${back ? `<button class="back" data-back="${esc(back)}" aria-label="Назад">←</button>` : ""}
-    ${brand ? LOGO : ""}<div class="title">${t}${sub ? `<small>${esc(sub)}</small>` : ""}</div>${right || ""}</header>${standLine()}</div>`;
+    ${brand ? LOGO : ""}<div class="title">${t}${sub ? `<small>${esc(sub)}</small>` : ""}</div>${right || ""}</header></div>`;
 }
 $app.addEventListener("click", e => { const b = e.target.closest("[data-back]"); if (b) location.hash = b.dataset.back; });
 
@@ -366,42 +394,59 @@ function renderAnswer(text) {
   return render(t.slice(0, m.index)) + (rest ? `<details class="more-ans"><summary>Подробнее</summary>${render(rest)}</details>` : "");
 }
 
-// ---- screen 1: vehicles ---------------------------------------------------------------------
+// ---- screen 1, the mechanic (#25): find the vehicle — a search field and the last 3 vehicles -----
+// The word for a vehicle is its group in the chief mechanic's summary (rules over the latest check).
+const GROUP = { quarantine: ["Срочно", "high"], attention: ["Внимание", "medium"], normal: ["Норма", "low"] };
+const RECENT = "dm-recent";
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch { return []; } };
+function remember(id) {
+  try { localStorage.setItem(RECENT, JSON.stringify([id, ...recent().filter(x => x !== id)].slice(0, 3))); } catch {}
+}
+// Plates are stored in Latin letters; a mechanic types them in Cyrillic: both match.
+const LAT = { а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x" };
+const norm = s => String(s || "").toLowerCase().replace(/[\s\-·.]+/g, "").replace(/[авекмнорстух]/g, c => LAT[c]);
+const SEARCH_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"
+  stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+function vrow(r) {
+  const [word, cls] = GROUP[r.group] || ["—", ""];
+  return `<div class="row" data-v="${esc(r.vehicle_id)}"><div class="main"><b>${esc(vname(r))} · ${esc(r.vehicle_id)}</b>
+    <small>гаражный ${esc(r.garage_no || "—")} · ${esc(r.engine_model)}${r.reason && r.group !== "normal" ? " · " + esc(r.reason.split(";")[0]) : ""}</small></div>
+    <span class="prio ${cls}">${word}</span></div>`;
+}
 async function screenList() {
   document.body.className = "";
-  if (!S.vehicles.length) S.vehicles = await api("/vehicles");
-  const engines = [...new Set(S.vehicles.map(v => v.engine_model))].sort();
-  $app.innerHTML = bar("Цифровой механик", "автопарк · " + S.vehicles.length + " машин", { brand: true }) + `<main>
-    <a class="fleetbar" href="#/fleet" id="fleetbar">Главный механик · сводка по парку ›</a>
-    <input class="search" id="q" type="search" placeholder="номер, модель, двигатель" value="${esc(S.q)}" autocomplete="off">
-    <div class="chips" id="eng"><button class="chip ${S.engine ? "" : "on"}" data-e="">Все</button>
-      ${engines.map(e => `<button class="chip ${S.engine === e ? "on" : ""}" data-e="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-    <div class="list" id="list"></div></main>`;
+  S.fleet = await api("/fleet");   // model-free, the latest state of tickets
+  const rows = S.fleet.vehicles, byId = Object.fromEntries(rows.map(r => [r.vehicle_id, r]));
+  $app.innerHTML = bar("Цифровой механик", "", { brand: true, right: `<button class="menu-b" id="menub" aria-label="Меню" aria-expanded="false">≡</button>` }) +
+    `<nav class="menu" id="menu" hidden><a href="#/fleet">Состояние парка<small>для главного механика</small></a>
+      <a href="/admin">Настройки стенда<small>для администратора</small></a></nav><main>
+    <label class="sfield">${SEARCH_ICON}<input id="q" type="search" placeholder="Найти машину" value="${esc(S.q)}"
+      autocomplete="off" enterkeyhint="search" aria-label="Найти машину: госномер, гаражный номер или модель"></label>
+    <div class="shint">госномер, гаражный номер или модель</div>
+    <div id="res"></div></main>${S.stand ? `<footer class="foot">${standLine()}</footer>` : ""}`;
   const draw = () => {
-    const q = S.q.toLowerCase().replace(/\s+/g, "");
-    const rank = v => ({ anomaly: 0, check_failed: 1 }[v.last_status] ?? 2);   // needs attention first
-    const rows = S.vehicles.filter(v => (!S.engine || v.engine_model === S.engine) &&
-      (!q || [v.vehicle_id, v.model, v.make, v.engine_model, v.garage_no].join(" ").toLowerCase().replace(/\s+/g, "").includes(q)))
-      .map((v, i) => [v, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
-    document.getElementById("list").innerHTML = rows.length ? rows.map(v => {
-      const [ic, word] = STATUS[v.last_status] || ["·", v.last_status || "нет проверок"];
-      const what = v.last_status === "anomaly" && (v.last_anomaly_title || v.last_anomaly_type)
-        ? ": " + esc((v.last_anomaly_title || v.last_anomaly_type).toLowerCase()) : "";
-      return `<div class="row" data-v="${esc(v.vehicle_id)}"><div class="main"><b>${esc(vname(v))} · ${esc(v.vehicle_id)}</b>
-        <small>${esc(v.engine_model)} · ${d(v.last_checked_at)} · ${word}${what}</small></div>
-        <div class="icon ${esc(v.last_status)}" aria-label="${word}">${ic}</div></div>`;
-    }).join("") : `<div class="empty">Ничего не нашлось</div>`;
+    const q = norm(S.q), el = document.getElementById("res");
+    if (!q) {
+      const last = recent().map(id => byId[id]).filter(Boolean);
+      el.innerHTML = last.length ? `<h2 class="lbl2">Последние машины</h2><div class="list">${last.map(vrow).join("")}</div>`
+        : `<div class="empty">Начни вводить номер — машины появятся здесь.</div>`;
+      return;
+    }
+    const hit = rows.filter(r => [r.vehicle_id, r.garage_no, r.model, r.make, r.engine_model].some(x => norm(x).includes(q)));
+    el.innerHTML = hit.length ? `<div class="list">${hit.slice(0, 20).map(vrow).join("")}</div>`
+      + (hit.length > 20 ? `<div class="empty">ещё ${hit.length - 20} — уточни номер</div>` : "")
+      : `<div class="empty">Не нашёл машину «${esc(S.q)}». Проверь номер.</div>`;
   };
   draw();
-  document.getElementById("q").addEventListener("input", e => { S.q = e.target.value; draw(); });
-  document.getElementById("eng").addEventListener("click", e => {
-    const b = e.target.closest("[data-e]"); if (!b) return; S.engine = b.dataset.e; screenList(); });
-  document.getElementById("list").addEventListener("click", e => {
+  const q = document.getElementById("q");
+  q.addEventListener("input", e => { S.q = e.target.value; draw(); });
+  q.addEventListener("keydown", e => {   // Enter with one match opens it
+    if (e.key !== "Enter") return; const one = document.querySelectorAll("#res [data-v]");
+    if (S.q && one.length === 1) one[0].click(); });
+  const menu = document.getElementById("menu"), mb = document.getElementById("menub");
+  mb.addEventListener("click", () => { menu.hidden = !menu.hidden; mb.setAttribute("aria-expanded", String(!menu.hidden)); });
+  document.getElementById("res").addEventListener("click", e => {
     const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
-  api("/fleet").then(o => {   // the counts on the entry to the chief mechanic's view
-    const el = document.getElementById("fleetbar"); if (!el) return;
-    el.innerHTML = `<span>Главный механик</span><span><i class="q">● ${o.counts.quarantine}</i> <i class="a">● ${o.counts.attention}</i> <i class="n">● ${o.counts.normal}</i> ›</span>`;
-  }).catch(() => {});
 }
 
 // ---- B3: the chief mechanic — the fleet by the latest check, a priority list, history on tap ----
@@ -424,7 +469,7 @@ async function screenFleet() {
     <div class="ftiles">${tile("quarantine")}${tile("attention")}${tile("normal")}</div>
     <div class="fhint">${{ quarantine: "Высокий приоритет — дефектовка до выпуска в рейс. Первыми — где руководство велит остановить двигатель, дальше по силе отклонения.",
       attention: "Ближайшее ТО под наблюдением, повторить сбойную запись, проверить узел на следующей проверке.",
-      normal: "Последняя проверка в норме — машина работает." }[S.fleetGroup]} Нажмите на машину — история проверок и график.</div>
+      normal: "Последняя проверка в норме — машина работает." }[S.fleetGroup]} Нажми на машину — вердикт, история проверок и график.</div>
     <div class="list" id="flist">${list}</div></main>`;
   document.querySelector(".ftiles").addEventListener("click", e => {
     const b = e.target.closest("[data-g]"); if (b) { S.fleetGroup = b.dataset.g; screenFleet(); } });
@@ -434,46 +479,109 @@ async function screenFleet() {
 }
 
 // ---- screen 2: vehicle and its checks -------------------------------------------------------
+// #25: the verdict of the selected check is on the screen at once, no button: code calls the
+// same diagnose (ML -> rules, no model, R-19) in a chat opened for this check. The chat is kept
+// per vehicle and check in the tab, so coming back does not ask ML again.
+const VCHAT = (vid, sid) => `dm-chat:${vid}:${sid}`;
+async function verdictFor(v, sid) {
+  if (S.chat?.vehicle?.vehicle_id === v.vehicle_id && S.chat.session_id === sid && S.chat.verdict) return S.chat;
+  const key = VCHAT(v.vehicle_id, sid);
+  let known = null; try { known = sessionStorage.getItem(key); } catch {}
+  if (known) {
+    try { const t = await api("/chats/" + encodeURIComponent(known));
+          if (t.verdict) return { id: t.chat_id, verdict: t.verdict, restored: true }; } catch {}
+  }
+  const o = await api("/chats", { method: "POST", body: JSON.stringify({ vehicle_id: v.vehicle_id, session_id: sid }) });
+  const c = { id: o.chat_id, vehicle: v, session_id: o.session_id, verdict: null, busy: false, items: [], drafts: {}, open: false };
+  let err = null;
+  await stream(`/chats/${c.id}/messages`, { action: "diagnose" }, ev => {
+    if (ev.type === "verdict") c.verdict = ev.verdict; else if (ev.type === "error") err = ev.text; });
+  if (!c.verdict) throw new Error(err || "Не получил результат проверки.");
+  try { sessionStorage.setItem(key, c.id); } catch {}
+  S.chat = c; return c;
+}
+// Into the chat of this check with an action to run there (screenChat picks it up).
+function toChat(c, body, shown) {
+  S.pending = body ? { body, shown } : { focus: true };
+  if (c.restored && S.chat?.id !== c.id) S.chat = null;   // screenChat rebuilds it from the server
+  location.hash = "#/chat/" + c.id;
+}
+const manualName = m => /эксплуатац|РЭ\s*$/i.test(m.manual + " " + m.title) ? "Руководство по эксплуатации" : "Руководство по ремонту";
 async function screenVehicle(id) {
   document.body.className = "";
   const v = await api("/vehicles/" + encodeURIComponent(id));
   if (S.vehicle?.vehicle_id !== v.vehicle_id) S.session = null;
-  S.vehicle = v;
+  S.vehicle = v; remember(v.vehicle_id);
   S.session = S.session || v.sessions[0]?.session_id;
-  const docs = v.manuals.map(m => esc(m.title.split("—").pop().trim())).join("; ");
+  const latest = v.sessions[0]?.session_id;
   const sess = v.sessions.map((s, i) => {
     const [, word] = STATUS[s.status] || ["", s.status];
     const older = v.sessions.slice(i + 1).find(o => o.anomaly_type && o.anomaly_type === s.anomaly_type);
-    const up = s.status === "anomaly" && older && s.anomaly_score > older.anomaly_score ? ` <span class="up">▲ растёт</span>` : "";
+    const up = s.status === "anomaly" && older && s.anomaly_score > older.anomaly_score ? ` <span class="up">растёт</span>` : "";
     const what = s.status === "anomaly" && (s.anomaly_title || s.anomaly_type) ? ": " + esc((s.anomaly_title || s.anomaly_type).toLowerCase()) : "";
     return `<div class="sess ${s.session_id === S.session ? "on" : ""}" data-s="${esc(s.session_id)}"><span class="dot"></span>
       <div><b>${dt(s.checked_at)}</b> ${word}${what}${up}<br><small>${esc(s.session_id)}${s.anomaly_type ? " · " + esc(s.anomaly_type) : ""} · оценка ${num(s.anomaly_score)}</small></div></div>`;
   }).join("");
-  const tickets = v.tickets.length ? v.tickets.map(t =>
-    `<details class="tview kv" id="t-${esc(t.ticket_id)}" ${S.openTicket === t.ticket_id ? "open" : ""}><summary>${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc((t.anomaly_type || ""))} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</summary>${ticketView(t)}</details>`).join("")
-    : `<div class="kv">Заявок по этой машине нет</div>`;
+  const tickets = v.tickets.map(t =>
+    `<details class="tview kv" id="t-${esc(t.ticket_id)}" ${S.openTicket === t.ticket_id ? "open" : ""}><summary>${esc(t.ticket_id)} · ${dt(t.created_at)} · ${esc((t.anomaly_type || ""))} · ${esc((PRIO_LONG[t.urgency] || t.urgency || "").toLowerCase())} · ${esc(t.session_id)}</summary>${ticketView(t)}</details>`).join("");
+  const when = v.sessions.find(s => s.session_id === S.session)?.checked_at;
   $app.innerHTML = bar(`${vname(v)} · ${v.vehicle_id}`, `${v.engine_model} · гаражный ${v.garage_no || "—"}`, { back: S.backTo || "#/" }) + `<main>
-    ${trendChart(v.sessions)}
-    <div class="section"><h3>Проверки</h3><div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></div>
-    <div class="section"><h3>Заявки</h3>${tickets}</div>
-    <div class="section"><h3>Документы двигателя</h3><div class="kv">${docs}</div></div></main>
-    <div class="cta"><button class="btn primary" id="go" ${S.session ? "" : "disabled"}>Получить результат диагностики ▶</button></div>`;
+    <div class="vwhen">${S.session ? `${S.session === latest ? "Последняя проверка" : "Проверка"} · ${dt(when)}` : ""}
+      ${S.session && S.session !== latest ? `<button class="linkb" data-s="${esc(latest)}">к последней ›</button>` : ""}</div>
+    <div id="vslot">${S.session ? `<div class="verdict wait"><div class="status">${WAVE}<span>получаю результат проверки…</span></div></div>`
+      : `<div class="verdict"><div class="head">Проверок нет</div><div class="advice">По этой машине ещё нет записей поста.</div></div>`}</div>
+    <div id="vact"></div>
+    <details class="section fold" ${S.foldHist ? "open" : ""} id="fhist"><summary>История проверок · ${v.sessions.length}</summary>
+      ${trendChart(v.sessions).replace('class="section trend"', 'class="trend"')}<div id="sess">${sess || '<div class="kv">Проверок нет</div>'}</div></details>
+    <details class="section fold" ${S.openTicket ? "open" : ""} id="ftk"><summary>Заявки · ${v.tickets.length}</summary>${tickets || '<div class="kv">Заявок по этой машине нет</div>'}</details>
+    <details class="section fold"><summary>Руководства по двигателю ${esc(v.engine_model)}</summary>
+      ${v.manuals.map(m => `<button class="mbook" data-book="${esc(m.doc_id)}"><b>${esc(manualName(m))}</b><small>${esc(m.manual)} · ${m.pages} стр.</small></button>`).join("") || '<div class="kv">Руководств нет</div>'}</details>
+    </main>`;
   if (S.openTicket) {   // after route() has scrolled to the top
-    const id = "t-" + S.openTicket; S.openTicket = null;
-    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center" }), 60);
+    const tid = "t-" + S.openTicket; S.openTicket = null;
+    setTimeout(() => document.getElementById(tid)?.scrollIntoView({ block: "center" }), 60);
   }
-  document.getElementById("sess").addEventListener("click", e => {
-    const r = e.target.closest("[data-s]"); if (!r) return; S.session = r.dataset.s; screenVehicle(id); });
-  document.getElementById("go").addEventListener("click", async e => {
-    e.target.disabled = true; crumb("go " + v.vehicle_id + " " + S.session);
-    try {
-      await loadStand();
-      const c = await api("/chats", { method: "POST", body: JSON.stringify({ vehicle_id: v.vehicle_id, session_id: S.session }) });
-      S.chat = { id: c.chat_id, vehicle: v, session_id: c.session_id, verdict: null, busy: false, items: [] };
-      location.hash = "#/chat/" + c.chat_id;
-      // The button is a command to the agent: it calls diagnose itself (R-13).
-      send({ action: "diagnose" }, null);
-    } catch (err) { e.target.disabled = false; alert(err.message); }
+  const pick = e => { const r = e.target.closest("[data-s]"); if (!r) return;
+    S.session = r.dataset.s; S.foldHist = r.closest("#fhist") != null; screenVehicle(id); };
+  document.getElementById("sess").addEventListener("click", pick);
+  document.querySelector(".vwhen").addEventListener("click", pick);
+  $app.querySelector("main").addEventListener("click", e => {
+    const b = e.target.closest("[data-book]"); if (b) openPage(b.dataset.book, 1, []); });
+  if (!S.session) return;
+  const sid = S.session, t0 = performance.now();
+  let c;
+  try { c = await verdictFor(v, sid); }
+  catch (err) {
+    if (S.vehicle !== v || S.session !== sid || !document.getElementById("vslot")) return;
+    document.getElementById("vslot").innerHTML = `<div class="err">${esc(err.message)}</div>`;
+    document.getElementById("vact").innerHTML = `<button class="btn primary wide" id="retry">Попробовать ещё раз</button>`;
+    document.getElementById("retry").onclick = () => screenVehicle(id); return;
+  }
+  if (S.vehicle !== v || S.session !== sid || !document.getElementById("vslot")) return;   // the mechanic went on
+  crumb(`verdict ${v.vehicle_id} ${sid} ${Math.round(performance.now() - t0)}ms`);
+  const vd = c.verdict, own = v.tickets.find(t => t.session_id === sid);
+  let open = false;
+  const draw = () => { document.getElementById("vslot").innerHTML = verdictCard(vd, open); };
+  draw();
+  const main = own ? `<button class="btn primary wide" data-tk="${esc(own.ticket_id)}">Открыть заявку ${esc(own.ticket_id)} ›</button>`
+    : vd.ticket_allowed ? `<button class="btn primary wide" data-ask="order">Оформи заявку</button>`
+    : `<button class="btn primary wide" data-ask="explain">Объясни подробнее</button>`;
+  const chips = [...(vd.ticket_allowed || own ? [["explain", "Объясни подробнее"]] : []), ...asks(vd).map(q => ["q", q]), ["own", "Свой вопрос…"]];
+  document.getElementById("vact").innerHTML = main + `<div class="asks">${chips.map(([k, t]) =>
+    `<button class="chip" data-ask="${k}" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
+  document.getElementById("vslot").addEventListener("click", e => {
+    if (e.target.closest("[data-toggle]")) { open = !open; draw(); }
+    const cp = e.target.closest("[data-copy]"); if (cp) copyText(vd.referral, cp); });
+  document.getElementById("vact").addEventListener("click", e => {
+    const tk = e.target.closest("[data-tk]");
+    if (tk) { const fd = document.getElementById("ftk"), t = document.getElementById("t-" + tk.dataset.tk);
+              fd.open = true; if (t) { t.open = true; t.scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
+    const a = e.target.closest("[data-ask]"); if (!a) return;
+    const k = a.dataset.ask; crumb("ask " + k);
+    if (k === "order") toChat(c, { message: ORDER }, ORDER);
+    else if (k === "explain") toChat(c, { action: "explain" }, "Объясни подробнее");
+    else if (k === "own") toChat(c, null);
+    else toChat(c, { message: a.dataset.t }, a.dataset.t);
   });
 }
 
@@ -552,21 +660,24 @@ function verdictCard(v, open) {
   const branch = v.branch, title = (v.anomaly_title || v.anomaly_type || "").trim();
   let head, sub = "", nums = "";
   if (branch === "anomaly") {
-    head = "▲ Отклонение" + (v.signal_quality === "warning" ? " · запись с помехами" : "");
-    sub = v.trust === "unknown" ? `Тип не установлен: уверенность ниже ${num(TICKET_FROM)}${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : esc(title);
+    // #25: the word of the vehicle's state, then what is wrong — «Срочно: клапанный механизм»
+    const word = v.priority === "high" ? "Срочно" : "Внимание";
+    head = v.trust === "unknown" ? `${word}: тип не установлен` : `${word}: ${esc(title.toLowerCase())}`;
+    sub = v.trust === "unknown" ? `Уверенность ниже ${num(TICKET_FROM)}${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : "";
+    if (v.signal_quality === "warning") sub = (sub ? sub + " · " : "") + "запись с помехами";
     const conf = { confident: "высокая", probable: "средняя", unknown: "низкая" }[v.trust] || "—";
     const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
     nums = `<div>Уверенность: ${conf} <span class="num">${num(v.confidence)} · заявка — от ${num(TICKET_FROM)}</span></div>
             <div>Отличие от нормы: ${diff} <span class="num">${num(v.anomaly_score)}</span></div>`;
   } else if (branch === "mismatch") {
     // the type does not fit this engine: a model error, not a diagnosis (organisers 26.11, п. 7)
-    head = "⚠ Ошибка модели: тип не подходит двигателю";
+    head = "Ошибка модели: тип не подходит двигателю";
     sub = `Модель указала «${esc(title.toLowerCase())}» — у ${esc(v.engine_model)} такого узла нет`;
     nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span> · уверенность модели <span class="num">${num(v.confidence)}</span></div>`;
   } else if (branch === "normal") {
-    head = "✓ Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
+    head = v.recheck_early ? "Норма, но проверь раньше срока" : "Норма"; nums = `<div>Отличие от нормы <span class="num">${num(v.anomaly_score)}</span></div>`;
   } else {
-    head = "⚠ Сбой записи"; sub = branch === "unusable" ? "Запись непригодна для диагностики" : "";
+    head = "Сбой записи"; sub = branch === "unusable" ? "Запись непригодна для диагностики" : "";
   }
   const reason = priorityReason(v);
   const prio = v.priority ? `<div class="pline"><span class="prio ${esc(v.priority)}">${PRIO_LONG[v.priority]}</span>
@@ -574,9 +685,9 @@ function verdictCard(v, open) {
   // without a diagnosis the reason of the rejection is the point, so it stays on top
   const whyTop = branch === "check_failed" || branch === "unusable" || branch === "mismatch";
   return `<div class="verdict ${esc(branch)} ${open ? "open" : ""}" id="verdict">
-    <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}${prio}
+    <div class="head">${head}</div>${sub ? `<div class="sub">${sub}</div>` : ""}
+    ${v.advice ? `<div class="advice">${esc(v.advice)}</div>` : ""}${prio}
     ${whyTop ? `<div class="why">${esc(v.why)}</div>` : ""}
-    ${v.advice ? `<div class="advice">${branch === "anomaly" || branch === "normal" ? "" : "↻ "}${esc(v.advice)}</div>` : ""}
     ${branch === "anomaly" && (v.entry_pages || []).length ? `<div class="pages"><b>Где в руководстве:</b> ${v.entry_pages.map(p => refChip(p.manual, p.page, "", null)).join(" ")}</div>` : ""}
     ${(v.history || []).length ? `<div class="hist"><b>История машины.</b> ${v.history.map(esc).join(" ")}</div>` : ""}
     ${v.referral ? `<div class="referral"><button class="btn ghost" data-copy>${branch === "mismatch" ? "Скопировать рекомендацию" : "Скопировать рекомендацию на дефектовку"}</button>
@@ -646,7 +757,7 @@ async function screenChat(id) {
       right: prio ? `<span class="prio ${esc(prio)}">${PRIO[prio]}</span>` : "" }) +
     `<main><div id="vslot"></div><div class="msgs" id="msgs"></div></main>
     <div class="composer"><div class="quick" id="quick"></div>
-      <form class="inrow" id="form"><textarea id="text" rows="1" placeholder="вопрос механика…" enterkeyhint="send"></textarea>
+      <form class="inrow" id="form"><textarea id="text" rows="1" placeholder="Спроси про машину…" enterkeyhint="send"></textarea>
       <button class="btn primary" id="sendb" aria-label="Отправить">▶</button></form></div>`;
   for (const it of c.items) document.getElementById("msgs").append(it.el);
   drawVerdict(); drawQuick(); setBusy(c.busy);
@@ -659,8 +770,11 @@ async function screenChat(id) {
     if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
   document.getElementById("quick").addEventListener("click", e => {
     const a = e.target.closest("[data-qa]"); if (a && !c.busy) { draftAction(a.dataset.qa); return; }
-    const x = e.target.closest("[data-x]"); if (x && !c.busy) { send({ action: x.dataset.x }, "Объяснить подробнее"); return; }
+    const x = e.target.closest("[data-x]"); if (x && !c.busy) { send({ action: x.dataset.x }, "Объясни подробнее"); return; }
     const b = e.target.closest("[data-q]"); if (b && !c.busy) send({ message: b.dataset.q }, b.dataset.q); });
+  const pend = S.pending; S.pending = null;
+  if (pend?.body) { send(pend.body, pend.shown); return; }
+  if (pend?.focus) document.getElementById("text").focus();
   if (c.verdict && c.items.filter(i => i.kind === "agent").length <= 1 && !c.items.some(i => i.kind !== "agent"))
     showVerdict(); else scrollDown();
 }
@@ -695,20 +809,26 @@ function drawQuick() {
   const c = S.chat, el = document.getElementById("quick"); if (!el) return;
   const v = c.verdict, q = [];
   if (openDraft()) {   // a draft is waiting for the mechanic: offer its buttons, not a new draft (#15, item 5)
-    el.innerHTML = `<button class="chip" data-qa="send">Отправить заявку</button><button class="chip" data-qa="edit">Изменить работы</button>`;
+    el.innerHTML = `<button class="chip main" data-qa="send">Отправь заявку</button><button class="chip" data-qa="edit">Поменяю работы</button>`;
     return;
   }
   const explained = c.items.some(x => x.kind === "agent");
-  let html = v && !explained ? `<button class="chip main" data-x="explain">Объяснить подробнее</button>` : "";
-  const sent = Object.values(c.drafts || {}).some(d => d.sent);
-  if (v?.ticket_allowed && !sent) q.push("Оформить заявку на дефектовку");
-  if (v?.branch === "anomaly") q.push("Как проверить?", "Можно ли продолжать эксплуатацию?");
-  if (v?.branch === "anomaly" && !v.ticket_allowed) q.push("Почему заявку нельзя оформить?");
-  if (v && (v.branch === "check_failed" || v.branch === "unusable")) q.push("Почему без диагноза?");
-  if (v?.branch === "normal") q.push("Когда следующая проверка?");
-  if (v?.branch === "mismatch") q.push("Почему это ошибка модели?", "Что делать дальше?");
-  el.innerHTML = html + q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
+  let html = v && !explained ? `<button class="chip main" data-x="explain">Объясни подробнее</button>` : "";
+  const sent = Object.values(c.drafts || {}).some(d => d.sent) || hasTicket(c);
+  if (v?.ticket_allowed && !sent) q.push(ORDER);
+  q.push(...asks(v));
+  el.innerHTML = html + q.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x === ORDER ? "Оформи заявку" : x)}</button>`).join("");
 }
+// The mechanic's lines to the partner, by the verdict (#25). «Оформи заявку…» is caught by the
+// pipeline's ticket phrase as well (pipeline._TICKET).
+const ORDER = "Оформи заявку на дефектовку";
+function asks(v) {
+  if (!v) return [];
+  return { anomaly: ["Как проверить?", "Можно ехать?", ...(v.ticket_allowed ? [] : ["Почему без заявки?"])],
+           check_failed: ["Почему без диагноза?"], unusable: ["Почему без диагноза?"],
+           normal: ["Когда следующая проверка?"], mismatch: ["Почему это ошибка модели?", "Что делать?"] }[v.branch] || [];
+}
+const hasTicket = c => (c.vehicle?.tickets || []).some(t => t.session_id === c.session_id);
 function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
 function setBusy(b) {
   const c = S.chat; c.busy = b;
@@ -815,8 +935,8 @@ function ticketCard(dr) {
           `<button role="radio" aria-checked="${val("urgency") === u}" class="prio ${u} ${val("urgency") === u ? "on" : ""}" data-u="${u}">${PRIO_LONG[u].replace(" приоритет", "")}</button>`).join("")}</div>
         ${PRIO_MEAN[val("urgency")] ? `<small style="margin-top:4px">${esc(cap(PRIO_MEAN[val("urgency")]))}.</small>` : ""}
         <small style="margin-top:2px">Предложено правилами: ${esc((PRIO_LONG[proposed] || "").toLowerCase())} — ${esc(priorityReason(c.verdict) || dr.why || "")}.
-          ${val("urgency") !== proposed ? `<b class="chosen">Вы выбрали другой — в заявке будут оба.</b>` : "Окончательный выбор — за вами."}</small>
-        ${c.verdict?.signal_quality === "warning" ? `<div class="noise">⚠ Запись с помехами: результат может быть неточным, лучше повторить запись. Отправляйте, только если уверены — кнопкой «Отправить».</div>` : ""}</div>
+          ${val("urgency") !== proposed ? `<b class="chosen">Ты выбрал другой — в заявке будут оба.</b>` : "Окончательный выбор — за тобой."}</small>
+        ${c.verdict?.signal_quality === "warning" ? `<div class="noise">⚠ Запись с помехами: результат может быть неточным, лучше повторить запись. Отправляй, только если уверен, — кнопкой «Отправить».</div>` : ""}</div>
       <div class="tb">
         ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
         ${field("operations", "Работы", st.editing.operations ? `<textarea data-f="operations">${esc(ops.join("\n"))}</textarea><div class="hint">одна работа — одна строка</div>` : `<ol>${ops.map(o => `<li>${esc(o)}</li>`).join("")}</ol>`, true)}
@@ -826,7 +946,7 @@ function ticketCard(dr) {
         ${st.error ? `<div class="terr">${esc(st.error)}</div>` : ""}
       </div>
       <div class="tf"><button class="btn ghost" data-act="cancel" ${st.busy ? "disabled" : ""}>Отменить</button>
-        <button class="btn primary" data-act="${dup ? "again" : "send"}" ${st.busy ? "disabled" : ""}>${dup ? "Создать ещё одну" : "Отправить ▶"}</button></div>`;
+        <button class="btn primary" data-act="${dup ? "again" : "send"}" ${st.busy ? "disabled" : ""}>${dup ? "Создать ещё одну" : "Отправить"}</button></div>`;
   };
   el.addEventListener("input", e => {
     const f = e.target.dataset.f; if (!f) return;
@@ -892,7 +1012,7 @@ function openPage(docId, page, hl) {
     <div class="vbar"><button data-x aria-label="Закрыть">✕</button><b>${esc(refLabel(m.manual))}</b><small data-n></small>
       <a href="${base}.pdf" target="_blank" rel="noopener" title="Весь документ (PDF)" aria-label="Весь документ">⤓</a></div>
     <div class="pg"><img alt="" data-img></div>
-    <div class="vfoot"><button class="btn ghost" data-go="-1"></button><button class="btn primary" data-x>к чату</button><button class="btn ghost" data-go="1"></button></div></div>`);
+    <div class="vfoot"><button class="btn ghost" data-go="-1"></button><button class="btn primary" data-x>Назад</button><button class="btn ghost" data-go="1"></button></div></div>`);
   const img = el.querySelector("[data-img]"), pg = el.querySelector(".pg");
   const show = n => {
     page = n;
@@ -905,7 +1025,7 @@ function openPage(docId, page, hl) {
     for (const k of [n - 1, n + 1]) if (k >= 1 && k <= m.pages) new Image().src = src(k);
   };
   img.addEventListener("error", () => { img.style.display = "none";
-    pg.append(h(`<div class="vmsg">Страница не открылась. Проверьте связь и попробуйте ещё раз.</div>`)); });
+    pg.append(h(`<div class="vmsg">Страница не открылась. Проверь связь и попробуй ещё раз.</div>`)); });
   const close = () => { el.remove(); document.removeEventListener("keydown", key); document.body.style.overflow = ""; };
   const key = e => { if (e.key === "Escape") close(); else if (e.key === "ArrowLeft" && page > 1) show(page - 1);
     else if (e.key === "ArrowRight" && page < m.pages) show(page + 1); };

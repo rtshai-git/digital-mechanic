@@ -328,7 +328,7 @@ class Agent:
             try:
                 step = await self.llm.step(self.system(chat), chat.history, tools)
             except LLMError as e:
-                yield {"type": "error", "text": f"Модель недоступна: {e}. Повторите сообщение."}
+                yield {"type": "error", "text": f"Модель недоступна: {e}. Повтори сообщение."}
                 return
             self.count_llm(chat, phase, step, t0)
             chat.history.append(step.assistant)

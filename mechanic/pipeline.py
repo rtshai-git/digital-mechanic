@@ -72,7 +72,7 @@ async def turn(agent: "Agent", chat: "Chat", text: str, role: str) -> AsyncItera
     try:
         step = await agent.llm.step(req.system, req.messages, [])
     except LLMError as e:
-        yield {"type": "error", "text": f"Модель недоступна: {e}. Повторите сообщение."}
+        yield {"type": "error", "text": f"Модель недоступна: {e}. Повтори сообщение."}
         return
     agent.count_llm(chat, "explain" if explain else "answer", step, t0)
     final = ("Модель отказалась отвечать на это сообщение. Переформулируйте вопрос о машине или руководстве."
@@ -233,7 +233,7 @@ async def _draft(agent: "Agent", chat: "Chat", asked: str) -> AsyncIterator[dict
     v = chat.verdict
     if v is None:
         yield finish(agent, chat, asked, "Не получил результат проверки — заявку собрать не из чего. "
-                                            "Повторите позже.")
+                                            "Повтори позже.")
         return
     if not v.ticket_allowed:
         yield finish(agent, chat, asked, f"Заявку по этой проверке оформить нельзя: {v.ticket_note}")
@@ -249,9 +249,9 @@ async def _draft(agent: "Agent", chat: "Chat", asked: str) -> AsyncIterator[dict
         return
     res = json.loads(content)
     text = (f"Черновик заявки {res['draft_id']} — ниже: диагноз, работы и страницы руководства собраны по "
-            "результату проверки. Проверьте, поправьте при необходимости (✎) и нажмите «Отправить».")
+            "результату проверки. Проверь, поправь при необходимости (✎) и нажми «Отправить».")
     if re.search(r"приоритет|ссыл|срочн", asked, re.IGNORECASE):
-        text += (f" Приоритет ({chat.verdict.priority}) предлагают правила, окончательный вы выбираете сами на "
+        text += (f" Приоритет ({chat.verdict.priority}) предлагают правила, окончательный выбираешь ты сам на "
                  "карточке черновика; ссылки на руководство задаёт матрица неисправностей; диагноз, работы и "
                  "запчасти можно поправить (✎).")
     if res.get("note"):

@@ -45,7 +45,7 @@ def test_noise_low_confidence(fleet):
     assert (r.trust, r.priority) == ("unknown", "medium")
     # below 0.50: no ticket, record again, the threshold named (R-18, variant A)
     assert not r.ticket_allowed and "ниже порога 0,50" in r.ticket_note
-    assert r.advice.startswith("Запись с помехами") and "Повторите запись" in r.advice
+    assert r.advice.startswith("Запись с помехами") and "Повтори запись" in r.advice
 
 
 def test_noise_with_probable_type_needs_the_button(fleet):
@@ -80,7 +80,7 @@ def test_type_the_engine_cannot_have_is_a_model_error(fleet):
         r = verdict(fleet, vid, sid)
         assert (r.branch, r.anomaly_type, r.priority, r.trust, r.ticket_allowed) == ("mismatch", code, None, None, False)
         assert "не подходит двигателю" in r.why and "ошибка модели" in r.why
-        assert r.advice.startswith("Повторите проверку") and r.referral.startswith("Рекомендация: повторная проверка")
+        assert r.advice.startswith("Повтори проверку") and r.referral.startswith("Рекомендация: повторная проверка")
         assert r.entry_pages == [] and r.trend == []
 
 

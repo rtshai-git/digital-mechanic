@@ -25,7 +25,7 @@ MEANING = {
     "low": "машина работает, узел — проверить на следующей проверке",
 }
 ADVICE = {
-    "high": "Поставьте машину на дефектовку до выпуска в рейс.",
+    "high": "Поставь машину на дефектовку до выпуска в рейс.",
     "medium": "Дефектовка на ближайшем ТО; до него машина работает под наблюдением.",
     "low": "Машина работает; узел проверить на следующей проверке.",
 }
@@ -139,7 +139,7 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
         cause = symptoms.removeprefix("Запись отбракована:").strip().rstrip(".")
         reason = f": {cause}" if cause else ""
         v.why = f"Без диагноза. Запись не годится для диагностики{reason}. Выводы о двигателе по ней не делаются."
-        v.advice = "Повторите запись."
+        v.advice = "Повтори запись."
         v.ticket_note = "по непригодной записи заявка не оформляется"
         return v
 
@@ -153,9 +153,9 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
         if v.recheck_early:
             v.why += (" Есть слабое отклонение ниже порога" if weak else " Оценка растёт три проверки подряд") + \
                      f" (оценка {_fmt(v.anomaly_score)})."
-            v.advice = "Повторите проверку раньше обычного срока."
+            v.advice = "Повтори проверку раньше обычного срока."
         else:
-            v.advice = "Можно эксплуатировать в обычном режиме."
+            v.advice = "Можно ездить в обычном режиме."
         v.ticket_note = "при норме заявка не оформляется"
         return v
 
@@ -169,7 +169,7 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
         v.why = (f"Тип {code} «{v.anomaly_title or code}» не подходит двигателю {engine_model}"
                  f" ({v.instruction_note}). Это ошибка модели диагностики, а не диагноз: по карточке машины"
                  " двигатель другой. Диагноз и приоритет по этому типу не ставятся.")
-        v.advice = "Повторите проверку; если посторонний звук останется — направьте машину на дефектовку."
+        v.advice = "Повтори проверку; если посторонний звук останется — направь машину на дефектовку."
         v.ticket_note = (f"тип {code} не подходит двигателю {engine_model} — ошибка модели; заявка в ТОиР до "
                          "уточнения не оформляется")
         v.referral = _referral(v)
@@ -217,22 +217,22 @@ def evaluate(result: dict, engine_model: str, history: list[dict] | None = None)
         # Below 0.50 the fault type is not established: no ticket, record again (R-18, variant A).
         v.ticket_allowed = False
         v.ticket_note = (f"уверенность {_fmt(conf)} ниже порога {_fmt(PROBABLE)}: тип неисправности не "
-                         "установлен, заявка не оформляется — повторите запись")
+                         "установлен, заявка не оформляется — повтори запись")
         v.advice = (f"Тип неисправности не установлен (уверенность {_fmt(conf)} — ниже {_fmt(PROBABLE)}). "
-                    "Повторите запись; заявку по этой проверке не оформляем.")
+                    "Повтори запись; заявку по этой проверке не оформляем.")
     elif not v.instruction:
         v.ticket_allowed = False
         v.ticket_note = (f"в руководствах {engine_model} инструкции по {code} нет"
                          + (f" ({v.instruction_note})" if v.instruction_note else "")
                          + " — заявка с работами по руководству не оформляется, нужна дефектовка")
-        v.advice = (f"Инструкции в руководстве нет — направьте машину на дефектовку {WHEN[priority]}, "
+        v.advice = (f"Инструкции в руководстве нет — направь машину на дефектовку {WHEN[priority]}, "
                     "чтобы выяснить источник звука. Текст рекомендации — ниже.")
         v.referral = _referral(v)
     else:
         v.ticket_allowed = True
         v.ticket_note = "заявка — по команде механика"
         if v.stop_pages:
-            v.advice = "Двигатель не эксплуатировать до устранения: руководство велит остановить двигатель."
+            v.advice = "В рейс не выпускай, двигатель не запускай до устранения: руководство велит остановить двигатель."
         else:
             v.advice = ADVICE[priority]
     if quality == "warning":
