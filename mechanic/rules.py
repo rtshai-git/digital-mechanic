@@ -284,7 +284,7 @@ def can_go(v: Verdict) -> str:
     title = (v.anomaly_title or "").strip().lower()
     noisy = v.signal_quality == "warning"
     t = v.trend or []
-    grows = len(t) >= 2 and t[-1] - t[-2] >= 0.1 - 1e-9
+    grows = len(t) >= 2 and t[-1] - t[-2] >= TREND_DELTA - 1e-9   # m6: the same threshold as the priority step
     growth = f"отклонение растёт ({_fmt(t[-2])} → {_fmt(t[-1])})" if grows else ""
     if v.branch == "anomaly":
         what = ("похоже на " + title) if title else "неисправность"

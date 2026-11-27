@@ -1144,7 +1144,7 @@ const IF_RE = /^\s*(если подтвердится|при подтвержд�
 function partsView(xs) {
   xs = (xs || []).filter(x => x && x.trim());
   if (!xs.length) return "<div>—</div>";
-  const cond = xs.filter(x => IF_RE.test(x)).map(x => x.replace(IF_RE, "")), sure = xs.filter(x => !IF_RE.test(x));
+  const cond = xs.filter(x => IF_RE.test(x)).map(x => x.replace(IF_RE, "").trim()).filter(Boolean), sure = xs.filter(x => !IF_RE.test(x));   // m4: a bare prefix is no part
   const ol = a => `<ol>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
   return (sure.length ? `<div class="kv">Точно нужны</div>${ol(sure)}` : "") +
     (cond.length ? `<div class="kv">Если дефектовка подтвердит</div>${ol(cond)}` : "");

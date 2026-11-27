@@ -66,6 +66,11 @@ def _conditional(part: str) -> str:
     return IF_CONFIRMED + part[m.end():].strip() if m and part[m.end():].strip() else part
 
 
+def _parts(items: list[str]) -> list[str]:
+    """m4: «При необходимости» with no part after it names nothing — dropped, not sent as a sure part."""
+    return [_conditional(x) for x in items if not ((m := _IF.match(x)) and not x[m.end():].strip())]
+
+
 def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str, seen: set,
           conclusion: str, operations, spare_parts, references) -> dict:
     """The draft body from the model's fields; raises TicketError with all problems at once."""
@@ -80,7 +85,7 @@ def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str
     ops = _strings(operations, "operations", errors)
     if not ops and not any(e.startswith("operations") for e in errors):
         errors.append("operations пуст: нужны работы из процедур руководства")
-    parts = [_conditional(x) for x in _strings(spare_parts, "spare_parts", errors)]
+    parts = _parts(_strings(spare_parts, "spare_parts", errors))
     own = {m.doc_id for m in manuals_for(engine)}
     refs = []
     for r in references if isinstance(references, list) else []:
@@ -126,7 +131,7 @@ def apply_edits(ticket: dict, edits: dict | None) -> dict:
             errors.append("нужна хотя бы одна работа")
         out["operations"] = ops
     if "spare_parts" in edits:
-        out["spare_parts"] = _strings(edits["spare_parts"], "spare_parts", errors)
+        out["spare_parts"] = _parts(_strings(edits["spare_parts"], "spare_parts", errors))
     if "urgency" in edits:
         if edits["urgency"] not in LEVELS:
             errors.append("приоритет — low, medium или high")

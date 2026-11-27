@@ -225,3 +225,10 @@ def test_toir_down_keeps_draft(tmp_path, fleet):
     out, err, events = _run(agent._t_submit_ticket(chat, did))
     assert err and "черновик сохранён" in out and events[0]["type"] == "error"
     assert chat.drafts[did].ticket_id is None and agent.store.tickets() == []
+
+
+def test_bare_conditional_prefix_is_not_a_part():
+    # m4: «При необходимости» alone names no part — dropped; with a part it becomes «Если подтвердится: …»
+    from mechanic.tickets import _parts
+    assert _parts(["При необходимости", "при износе:", "Прокладка головки", "При необходимости: вкладыши"]) == \
+        ["Прокладка головки", "Если подтвердится: вкладыши"]
