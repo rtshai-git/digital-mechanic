@@ -72,3 +72,17 @@ def test_steps_need_a_list_with_pages():
     assert ev._steps_ok(listed)
     assert not ev._steps_ok("Порядок — см. рис. 6 (РЭ, стр. 23).")
     assert not ev._steps_ok("- шаг\n- шаг\n- шаг")
+
+
+def test_citation_moves_to_the_book_actually_read():
+    """#33: «РК, стр. 220» for a page read only in the РЭ goes to the РЭ; a page read in the РК stays."""
+    from mechanic.documents import designate, manuals_for
+    ms = manuals_for("ЯМЗ-536")
+    seen = {("yamz536-re", 220), ("yamz536-re", 104), ("yamz536-re", 105), ("yamz536-rk", 564)}
+    text = ("Муфта (536.01.02 РК, стр. 220). Метки (536.01.02 РК, стр. 104–105). "
+            "Ремень (536.01.02 РК, стр. 564). Пункт (536.01.02 РК, стр. 220, п. 16.4). Не читал (536.01.02 РК, стр. 300).")
+    out = designate(text, ms, seen)
+    assert "(536.3902150 РЭ, стр. 220)" in out and "(536.3902150 РЭ, стр. 104–105)" in out
+    assert "(536.01.02 РК, стр. 564)" in out and "(536.3902150 РЭ, стр. 220, п. 16.4)" in out
+    assert "(536.01.02 РК, стр. 300)" in out
+    assert designate(text, ms) == designate(text, ms, None)

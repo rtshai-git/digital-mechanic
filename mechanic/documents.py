@@ -64,7 +64,17 @@ _SAME = re.compile(r"^(?:там же|также|то же|см\.)?$", re.I)
 _MANUALISH = re.compile(r"zmz|ямз|змз|yamz|руковод|\bр[эрк]\b", re.I)
 
 
-def designate(text: str, manuals: list[Manual]) -> str:
+def _pages(ref: str) -> list[int]:
+    """Pages of «стр. 104–105, 177» (not item numbers after «п.», «рис.», «табл.»)."""
+    ref = re.split(r",?\s*(?:п|пп|рис|табл|разд)\.", ref)[0]
+    out = []
+    for a, b in re.findall(r"(\d{1,3})(?:\s*[–\-]\s*(\d{1,3}))?", ref):
+        lo, hi = int(a), int(b or a)
+        out += range(lo, hi + 1) if 0 <= hi - lo <= 20 else [lo, hi]
+    return out
+
+
+def designate(text: str, manuals: list[Manual], seen: set | None = None) -> str:
     """Every citation in the answer names its manual by designation, as the page and the ticket
     expect (#16). The model sometimes writes the tool's doc id («zmz5234-rr, стр. 21»), shortens a
     long ZMZ designation («ЗМЗ-5234.10, стр. 9») or leaves a bare «(стр. 214)» after a named one.
@@ -72,6 +82,11 @@ def designate(text: str, manuals: list[Manual]) -> str:
     A bare or «там же» citation takes the manual named last before it (or the only manual of
     the engine); a manual-like name maps by doc id, by kind (РЭ/РК) or to the only manual.
     Anything else is left as written.
+
+    With `seen` — the (doc, page) the model actually read — a citation of pages it never opened in
+    the named book, all of which it did open in the engine's other book, is put on that book (#33:
+    the model wrote «536.01.02 РК, стр. 220» for page 220 of the РЭ it had read; the chip opened
+    another book's page 220).
     """
     if not manuals:
         return text
@@ -104,8 +119,15 @@ def designate(text: str, manuals: list[Manual]) -> str:
             if m is None:
                 out.append(part)
                 continue
+            moved = False
+            if seen and len(manuals) > 1:
+                ps = _pages(pages)
+                if ps and not any((m.doc_id, p) in seen for p in ps):
+                    other = [o for o in manuals if o is not m and all((o.doc_id, p) in seen for p in ps)]
+                    if len(other) == 1:
+                        m, moved = other[0], True
             last = m
-            out.append(part if m.manual in name else f"{lead}{m.manual}, {pages}")
+            out.append(part if m.manual in name and not moved else f"{lead}{m.manual}, {pages}")
         return "(" + ";".join(out) + ")"
 
     return _PAREN.sub(fix, text)

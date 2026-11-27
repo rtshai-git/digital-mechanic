@@ -266,7 +266,7 @@ class Agent:
                 yield ev
         if final is None:
             return
-        final = designate(final, manuals_for(chat.vehicle.engine_model))
+        final = designate(final, manuals_for(chat.vehicle.engine_model), chat.seen)
         result = self._numcheck(chat, final)
         record = {"t": time.time(), "numcheck": "ok" if result.ok else "rewrite", "checked": result.checked,
                   "unconfirmed": [c.text for c in result.unconfirmed]}
@@ -284,7 +284,7 @@ class Agent:
                     final = ev["text"]
                 else:
                     yield ev
-            final = designate(final, manuals_for(chat.vehicle.engine_model))
+            final = designate(final, manuals_for(chat.vehicle.engine_model), chat.seen)
             result = self._numcheck(chat, final)
             record["after_rewrite"] = [c.text for c in result.unconfirmed]
             if not result.ok:
