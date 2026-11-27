@@ -693,7 +693,8 @@ async function screenVehicle(id) {
     : `<button class="btn primary wide" data-ask="explain">Объясни подробнее</button>`;
   const chips = [...(vd.ticket_allowed || own ? [["explain", "Объясни подробнее"]] : []), ...asks(vd).map(q => ["q", q]), ["own", "Свой вопрос…"]];
   // #37: a repair takes days — the latest talk about this vehicle is one tap away (another shift too)
-  const lt = v.last_talk && v.last_talk.chat_id !== c.id ? v.last_talk : null;
+  // #40: the latest talk may be this very chat (remembered for the tab) — its questions are not on this screen either
+  const lt = v.last_talk || null;
   const cont = lt ? `<button class="btn ghost wide cont" data-cont="${esc(lt.chat_id)}">Продолжить разговор от ${esc(dt(lt.at))} ·
       ${lt.asked} ${lt.asked === 1 ? "вопрос" : lt.asked < 5 ? "вопроса" : "вопросов"} ›</button>` : "";
   document.getElementById("vact").innerHTML = main + cont + `<div class="asks">${chips.map(([k, t]) =>
@@ -871,7 +872,7 @@ async function restoreChat(id) {
   const place = upto => { while (pending.length && pending[0].shown_at <= upto) {
     const d = pending.shift(), st = ticketCard(d.draft); c.drafts[d.draft.draft_id] = st; if (d.ticket) st.markSent(d.ticket); } };
   for (const m of t.messages) {
-    if (m.role === "assistant") { push(h(`<div class="msg agent">${renderAnswer(m.text)}</div>`), "agent"); continue; }
+    if (m.role === "assistant") { if (sentEcho(m.text)) continue; push(h(`<div class="msg agent">${renderAnswer(m.text)}</div>`), "agent"); continue; }
     place(turn); turn++;   // a draft shown in turn N goes after that turn's answer
     if (m.role === "user") push(h(`<div class="msg user">${esc(m.text)}</div>`), "user");
   }
@@ -1032,7 +1033,8 @@ function onEvent(ev) {
       if (location.hash === "#/chat/" + c.id) screenChat(c.id);
       if (c.diagnosing) showVerdict(); break;
     case "answer": {
-      clearStatus(); const el = h(`<div class="msg agent">${renderAnswer(ev.text)}</div>`);
+      clearStatus(); if (sentEcho(ev.text)) break;
+      const el = h(`<div class="msg agent">${renderAnswer(ev.text)}</div>`);
       if (c.turnDraft && !c.turnDraft.sent && !c.turnDraft.cancelled) {
         // the card with "Отменить / Отправить" stays the last thing on the screen (#15, item 4)
         c.turnDraft.el.before(el);
@@ -1121,6 +1123,11 @@ function ticketCard(dr) {
   draw(); push(el, "ticket");
   return st;
 }
+// #39: «Заявка TKT-… отправлена» after «Отправить» repeats the green card — the card is the one place for it
+function sentEcho(text) {
+  const ids = Object.values(S.chat?.drafts || {}).map(st => st.sent?.ticket_id).filter(Boolean);
+  return text.length < 160 && /отправлен/i.test(text) && ids.some(id => text.includes(id));
+}
 function markSent(t) {
   const st = S.chat.drafts?.[t.draft_id];
   if (st) st.markSent(t); else push(h(`<div class="ticket sent">${sentView(t, t)}</div>`), "ticket");
@@ -1150,7 +1157,7 @@ function ticketView(t) {
     <small>${esc(cap(checkWhen(t.session_id, null, true)))}</small></div>`;
 }
 function sentView(t, body, open) {
-  return `<div class="done">✓ Заявка ${esc(t.ticket_id)} · ${dt(t.created_at)}</div>
+  return `<div class="done">✓ Заявка ${esc(t.ticket_id)} отправлена в ТОиР · ${dt(t.created_at)}</div>
     <details class="tview" ${open ? "open" : ""}><summary>Показать заявку</summary>${ticketView({ ...body, ...t })}</details>`;
 }
 
