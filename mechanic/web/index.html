@@ -569,13 +569,13 @@ function fleetQueue(o) {
         <small>${dt(t.created_at)} · ${t.operations} ${t.operations === 1 ? "работа" : t.operations < 5 ? "работы" : "работ"} · ${esc(t.status)}</small></div></div>`).join("")
       : `<div class="kv">Заявок нет</div>`}</div>`;
   };
-  const parts = o.parts.length ? `<ol class="parts">${o.parts.map(p => `<li><span>${esc(p.part)}</span>
+  const parts = o.parts.length ? `<ol class="parts">${o.parts.map(p => `<li><span>${esc(p.part)}${p.conditional ? ` <i class="kv">если подтвердится</i>` : ""}</span>
       <b title="${esc(p.tickets.join(", "))}">× ${p.count}</b></li>`).join("")}</ol>` : `<div class="kv">В заявках запчастей нет</div>`;
   return `<div class="fhint">Очередь ремзоны — заявки, переданные в ТОиР, по сроку; внутри срока — в том же порядке
       срочности, что на «Машинах» (номер слева тот же). Нормо-часов и численности ремонтников в данных нет, поэтому
       загрузка — числом заявок и работ. Всего заявок: ${n}.</div>
     ${none}${["high", "medium", "low"].map(block).join("")}
-    <div class="section"><h3>Запчасти по заявкам</h3><div class="kv" style="margin-bottom:6px">Сумма строк «Запчасти» всех заявок; одна строка — один раз на заявку.</div>${parts}</div>`;
+    <div class="section"><h3>Запчасти по заявкам</h3><div class="kv" style="margin-bottom:6px">Сумма строк «Запчасти» всех заявок; одна строка — один раз на заявку. Сначала точно нужные, потом — если дефектовка подтвердит.</div>${parts}</div>`;
 }
 function fleetStats(o) {
   const bt = o.stats.by_type, max = Math.max(1, ...bt.map(e => e.count));
@@ -1132,7 +1132,7 @@ function ticketCard(dr) {
       <div class="tb">
         ${field("conclusion", "Диагноз", st.editing.conclusion ? `<textarea data-f="conclusion">${esc(val("conclusion"))}</textarea>` : `<div>${esc(val("conclusion"))}</div>`, true)}
         ${field("operations", "Работы", st.editing.operations ? `<textarea data-f="operations">${esc(ops.join("\n"))}</textarea><div class="hint">одна работа — одна строка</div>` : `<ol>${ops.map(o => `<li>${esc(o)}</li>`).join("")}</ol>`, true)}
-        ${field("spare_parts", "Запчасти", st.editing.spare_parts ? `<textarea data-f="spare_parts">${esc(parts.join("\n"))}</textarea><div class="hint">одна деталь — одна строка; можно пусто</div>` : (parts.length ? `<ol>${parts.map(o => `<li>${esc(o)}</li>`).join("")}</ol>` : "<div>—</div>"), true)}
+        ${field("spare_parts", "Запчасти", st.editing.spare_parts ? `<textarea data-f="spare_parts">${esc(parts.join("\n"))}</textarea><div class="hint">одна деталь — одна строка; нужна, только если дефектовка подтвердит, — начни с «Если подтвердится:»; можно пусто</div>` : partsView(parts), true)}
         ${field("references", "Источники", dr.references.map(r => `<div>${refChip(r.manual, r.pdf_page, "", null)}</div>`).join(""), false)}
         ${dup ? `<div class="warn">Заявка ${esc(dup[0].ticket_id)} уже создана по этой проверке (${dt(dup[0].created_at)}).</div>` : ""}
         ${st.error ? `<div class="terr">${esc(st.error)}</div>` : ""}
@@ -1171,6 +1171,16 @@ function markSent(t) {
   const st = S.chat.drafts?.[t.draft_id];
   if (st) st.markSent(t); else push(h(`<div class="ticket sent">${sentView(t, t)}</div>`), "ticket");
 }
+// #34 №10: parts the inspection may not need are listed apart from the sure ones
+const IF_RE = /^\s*(если подтвердится|при подтверждении|при необходимости|при неисправности|при износе)\s*[:—–-]?\s*/i;
+function partsView(xs) {
+  xs = (xs || []).filter(x => x && x.trim());
+  if (!xs.length) return "<div>—</div>";
+  const cond = xs.filter(x => IF_RE.test(x)).map(x => x.replace(IF_RE, "")), sure = xs.filter(x => !IF_RE.test(x));
+  const ol = a => `<ol>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
+  return (sure.length ? `<div class="kv">Точно нужны</div>${ol(sure)}` : "") +
+    (cond.length ? `<div class="kv">Если дефектовка подтвердит</div>${ol(cond)}` : "");
+}
 // R-19 item 1: a sent ticket is not folded into one line — «Показать заявку» opens what went to TOiR
 function ticketView(t) {
   const u = t.urgency, p = t.proposed_urgency;
@@ -1181,7 +1191,7 @@ function ticketView(t) {
     <div class="field"><div class="lbl"><span>Приоритет</span></div>${prio}</div>
     <div class="field"><div class="lbl"><span>Диагноз</span></div><div>${esc(t.conclusion || "")}</div></div>
     <div class="field"><div class="lbl"><span>Работы</span></div>${list(t.operations)}</div>
-    <div class="field"><div class="lbl"><span>Запчасти</span></div>${list(t.spare_parts)}</div>
+    <div class="field"><div class="lbl"><span>Запчасти</span></div>${partsView(t.spare_parts)}</div>
     <div class="field"><div class="lbl"><span>Источники</span></div>${(t.references || []).map(r => `<div>${refChip(r.manual, r.pdf_page, "", null)}</div>`).join("") || "—"}</div>
     <small>${esc(cap(checkWhen(t.session_id, null, true)))}</small></div>`;
 }

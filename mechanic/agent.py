@@ -71,7 +71,10 @@ TOOLS = [
                  "operations": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                                 "description": "работы из процедур руководства"},
                  "spare_parts": {"type": "array", "items": {"type": "string"},
-                                 "description": "детали, которые руководство велит заменить; может быть пусто"},
+                                 "description": "детали, которые руководство велит заменить; может быть пусто. Деталь, "
+                                                "которая нужна, только если дефектовка подтвердит неисправность "
+                                                "(«при износе», «при необходимости», «если неисправен»), — строкой "
+                                                "«Если подтвердится: <деталь>» (#34 №10)"},
                  "references": {"type": "array", "minItems": 1, "items": {
                      "type": "object", "properties": {"doc": {"type": "string"}, "page": {"type": "integer"}},
                      "required": ["doc", "page"], "additionalProperties": False}}},

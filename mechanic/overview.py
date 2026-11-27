@@ -89,13 +89,17 @@ def _ticket_row(t: dict, fleet: Fleet) -> dict:
 
 def _parts(tickets: list[dict]) -> list[dict]:
     """Spare parts across tickets, the same line counted once per ticket (free text: case and spaces)."""
-    acc: dict[str, dict] = {}
+    from .tickets import _IF
+    acc: dict[tuple, dict] = {}
     for t in tickets:
         for p in dict.fromkeys(" ".join(x.split()) for x in t.get("spare_parts") or [] if x.strip()):
-            e = acc.setdefault(p.lower(), {"part": p, "count": 0, "tickets": []})
+            m = _IF.match(p)        # #34 №10: «если подтвердится» counted apart from the sure ones
+            cond = bool(m and p[m.end():].strip())
+            name = p[m.end():].strip() if cond else p
+            e = acc.setdefault((cond, name.lower()), {"part": name, "conditional": cond, "count": 0, "tickets": []})
             e["count"] += 1
             e["tickets"].append(t["ticket_id"])
-    return sorted(acc.values(), key=lambda e: (-e["count"], e["part"].lower()))
+    return sorted(acc.values(), key=lambda e: (e["conditional"], -e["count"], e["part"].lower()))
 
 
 def _stats(rows: list[dict]) -> dict:

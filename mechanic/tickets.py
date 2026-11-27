@@ -54,6 +54,18 @@ def _strings(items, name: str, errors: list[str]) -> list[str]:
     return [x.strip() for x in items if x.strip()]
 
 
+IF_CONFIRMED = "Если подтвердится: "
+_IF = re.compile(r"^\s*(?:если подтвердится|при подтверждении|при необходимости|при неисправности|при износе)\s*[:—–-]?\s*",
+                 re.IGNORECASE)
+
+
+def _conditional(part: str) -> str:
+    """#34 №10: a part needed only if the inspection confirms the fault carries one spelling of the
+    prefix, so the card and the shop's parts summary can tell «точно» from «если подтвердится»."""
+    m = _IF.match(part)
+    return IF_CONFIRMED + part[m.end():].strip() if m and part[m.end():].strip() else part
+
+
 def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str, seen: set,
           conclusion: str, operations, spare_parts, references) -> dict:
     """The draft body from the model's fields; raises TicketError with all problems at once."""
@@ -68,7 +80,7 @@ def build(verdict: Verdict | None, vehicle_id: str, session_id: str, engine: str
     ops = _strings(operations, "operations", errors)
     if not ops and not any(e.startswith("operations") for e in errors):
         errors.append("operations пуст: нужны работы из процедур руководства")
-    parts = _strings(spare_parts, "spare_parts", errors)
+    parts = [_conditional(x) for x in _strings(spare_parts, "spare_parts", errors)]
     own = {m.doc_id for m in manuals_for(engine)}
     refs = []
     for r in references if isinstance(references, list) else []:

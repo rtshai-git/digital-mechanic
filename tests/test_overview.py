@@ -37,8 +37,19 @@ def test_chief_mechanic_queue_stats_and_parts():
     med = o["queue"]["medium"][0]
     assert med["operations"] == 2 and "после неё проверка" in med["status"]     # S-0009 came after S-0008
     assert o["queue"]["high"][0]["status"] == "передана в ТОиР"                  # nothing after the latest check
-    assert o["parts"][0] == {"part": "Прокладка крышки", "count": 2, "tickets": ["TKT-0001", "TKT-0002"]}
+    assert o["parts"][0] == {"part": "Прокладка крышки", "conditional": False, "count": 2, "tickets": ["TKT-0001", "TKT-0002"]}
     st = o["stats"]
     assert sum(e["vehicles"] for e in st["by_engine"]) == sum(o["counts"].values())
     anomalies = [r for r in o["vehicles"] if r["last_status"] == "anomaly"]
     assert 0 < sum(e["count"] for e in st["by_type"]) <= len(anomalies)
+
+
+def test_parts_if_confirmed_apart():
+    """#34 №10: «если подтвердится» parts are normalised and summed apart from the sure ones."""
+    from mechanic.overview import _parts
+    from mechanic.tickets import _conditional
+    assert _conditional("при износе: ремень привода") == "Если подтвердится: ремень привода"
+    assert _conditional("Ремень привода") == "Ремень привода"
+    ps = _parts([{"ticket_id": "T1", "spare_parts": ["Ремень", "Если подтвердится: муфта"]},
+                 {"ticket_id": "T2", "spare_parts": ["ремень", "Если подтвердится: Муфта"]}])
+    assert [(p["part"], p["conditional"], p["count"]) for p in ps] == [("Ремень", False, 2), ("муфта", True, 2)]
