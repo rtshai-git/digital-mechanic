@@ -62,6 +62,63 @@ def _rank(r: dict) -> tuple:
     return (k, -(r["anomaly_score"] or 0), r["vehicle_id"])
 
 
+# #26: the repair shop's queue is the tickets by priority — what the data has, no hours or crews.
+QUEUE = {"high": "До выпуска в рейс", "medium": "На ближайшем ТО", "low": "На следующей проверке"}
+_STATUS_WORD = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи"}
+
+
+def _ticket_row(t: dict, fleet: Fleet) -> dict:
+    """A sent ticket with its status as far as the data knows it: in TOiR since the date, and what
+    the next check of the vehicle (if any came after the ticket's check) showed."""
+    v = fleet.get(t["vehicle_id"])
+    later = []
+    if v:
+        idx = next((i for i, s in enumerate(v.sessions) if s["session_id"] == t.get("session_id")), None)
+        later = v.sessions[idx + 1:] if idx is not None else []
+    status = "передана в ТОиР"
+    if later:
+        s = later[-1]
+        status += f"; после неё проверка {s.get('checked_at', '')[8:10]}.{s.get('checked_at', '')[5:7]}: " \
+                  f"{_STATUS_WORD.get(s.get('status'), s.get('status') or '—')}"
+    return {"ticket_id": t["ticket_id"], "vehicle_id": t["vehicle_id"], "session_id": t.get("session_id"),
+            "created_at": t.get("created_at"), "urgency": t.get("urgency"), "anomaly_type": t.get("anomaly_type"),
+            "model": v.model or v.make if v else None, "engine_model": v.engine_model if v else None,
+            "garage_no": v.garage_no if v else None, "operations": len(t.get("operations") or []),
+            "status": status}
+
+
+def _parts(tickets: list[dict]) -> list[dict]:
+    """Spare parts across tickets, the same line counted once per ticket (free text: case and spaces)."""
+    acc: dict[str, dict] = {}
+    for t in tickets:
+        for p in dict.fromkeys(" ".join(x.split()) for x in t.get("spare_parts") or [] if x.strip()):
+            e = acc.setdefault(p.lower(), {"part": p, "count": 0, "tickets": []})
+            e["count"] += 1
+            e["tickets"].append(t["ticket_id"])
+    return sorted(acc.values(), key=lambda e: (-e["count"], e["part"].lower()))
+
+
+def _stats(rows: list[dict]) -> dict:
+    """Faults by type and the state by engine model, over each vehicle's latest check."""
+    by_type: dict[str, dict] = {}
+    for r in rows:
+        if r["last_status"] == "anomaly" and r.get("last_anomaly_type") and not r["reason"].startswith(
+                ("ошибка модели", "тип не установлен")):
+            e = by_type.setdefault(r["last_anomaly_type"], {"code": r["last_anomaly_type"],
+                                                           "title": r.get("last_anomaly_title") or r["last_anomaly_type"],
+                                                           "count": 0, "urgent": 0})
+            e["count"] += 1
+            e["urgent"] += r["group"] == "quarantine"
+    by_engine: dict[str, dict] = {}
+    for r in rows:
+        e = by_engine.setdefault(r["engine_model"], {"engine_model": r["engine_model"], "vehicles": 0,
+                                                      **{g: 0 for g in GROUPS}})
+        e["vehicles"] += 1
+        e[r["group"]] += 1
+    return {"by_type": sorted(by_type.values(), key=lambda e: (-e["count"], -e["urgent"], e["code"])),
+            "by_engine": sorted(by_engine.values(), key=lambda e: (-e["quarantine"], -e["vehicles"], e["engine_model"]))}
+
+
 def overview(fleet: Fleet, tickets: list[dict]) -> dict:
     rows = []
     for v in fleet.vehicles.values():
@@ -72,4 +129,8 @@ def overview(fleet: Fleet, tickets: list[dict]) -> dict:
         rows.append(_row(v, verdict, [t for t in tickets if t.get("vehicle_id") == v.vehicle_id]))
     rows.sort(key=_rank)
     counts = {g: sum(1 for r in rows if r["group"] == g) for g in GROUPS}
-    return {"counts": counts, "titles": TITLE, "vehicles": rows}
+    queue = {u: [_ticket_row(t, fleet) for t in sorted((t for t in tickets if t.get("urgency") == u),
+                                                         key=lambda t: t.get("created_at") or "")]
+             for u in QUEUE}
+    return {"counts": counts, "titles": TITLE, "vehicles": rows, "queue": queue, "queue_titles": QUEUE,
+            "stats": _stats(rows), "parts": _parts(tickets)}

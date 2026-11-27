@@ -114,6 +114,24 @@ details.fold[open] { padding-bottom: 12px; }
 .ftile b { font-size: 26px; line-height: 1.1; }
 .ftile.on { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
 .fhint { margin: 10px 2px; font-size: 14px; color: var(--muted); }
+/* #26: the chief mechanic */
+.fsum { display: flex; gap: 14px; margin: 6px 2px 10px; font-size: 14px; color: var(--muted); }
+.fsum b { font-size: 20px; } .fsum .quarantine b { color: var(--high); } .fsum .attention b { color: var(--warn); } .fsum .normal b { color: var(--ok); }
+.tabs { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 4px; }
+.tabs button { flex: 1; min-height: 44px; background: var(--card); border: 0; border-left: 1px solid var(--line); color: var(--muted); font-weight: 600; cursor: pointer; }
+.tabs button:first-child { border-left: 0; } .tabs button.on { background: rgba(0,229,255,.10); color: var(--accent); }
+#fsort { align-items: center; } #fsort .kv { margin-right: 2px; }
+.qrow .prio { flex: none; margin-top: 2px; }
+.parts { margin: 0; padding-left: 20px; } .parts li { padding: 6px 0; border-top: 1px solid var(--line); }
+.parts li:first-child { border-top: 0; } .parts li { display: list-item; } .parts li span { margin-right: 6px; } .parts li b { color: var(--accent); white-space: nowrap; }
+.hb { padding: 8px 0; border-top: 1px solid var(--line); } .hb:first-of-type { border-top: 0; }
+.hb .bl { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; } .hb .bl b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hb .bl i { font-style: normal; color: var(--high); font-weight: 500; font-size: 13px; }
+.bt { display: flex; height: 10px; margin: 6px 0 4px; border-radius: 5px; overflow: hidden; background: var(--bg-3); gap: 2px; }
+.bt i { display: block; height: 100%; background: var(--line-hi); } .bt i.u, .bt i.quarantine { background: var(--danger); }
+.bt i.attention { background: var(--warn-c); } .bt i.normal { background: var(--ok-c); }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--line-hi); vertical-align: -1px; margin-left: 6px; }
+.key.u, .key.quarantine { background: var(--danger); } .key.attention { background: var(--warn-c); } .key.normal { background: var(--ok-c); }
 .frow .rank { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .frow .why { margin-top: 3px; font-size: 14px; } .frow .tk { color: var(--accent); }
 .row:first-child { border-top: 0; }
@@ -450,33 +468,85 @@ async function screenList() {
     const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
 }
 
-// ---- B3: the chief mechanic — the fleet by the latest check, a priority list, history on tap ----
+// #26: the chief mechanic — the fleet summary on top, then three tabs: vehicles (sortable), the repair
+// shop's queue (tickets by priority, parts summed) and statistics. All model-free, from /fleet.
+const FSORT = { urgency: "срочность", date: "дата проверки", type: "тип неисправности" };
+function fleetRows(o) {
+  const rows = o.vehicles.filter(r => S.fleetGroup === "all" || r.group === S.fleetGroup);
+  const title = r => (r.last_status === "anomaly" && (r.last_anomaly_title || r.last_anomaly_type)) || "яяя";
+  if (S.fleetSort === "date") return [...rows].sort((a, b) => (b.last_checked_at || "").localeCompare(a.last_checked_at || ""));
+  if (S.fleetSort === "type") return [...rows].sort((a, b) => title(a).localeCompare(title(b), "ru"));
+  return rows;   // the server's priority order
+}
+function fleetVehicles(o) {
+  const tile = g => `<button class="ftile ${g} ${S.fleetGroup === g ? "on" : ""}" data-g="${g}">
+      <b>${o.counts[g]}</b><span>${esc(GROUP[g][0])}</span></button>`;
+  const rows = fleetRows(o);
+  const list = rows.length ? rows.map((r, i) => `<div class="row frow" data-v="${esc(r.vehicle_id)}">
+      <div class="rank">${S.fleetSort === "urgency" && r.group !== "normal" ? i + 1 : ""}</div>
+      <div class="main"><b>${esc(vname(r))} · ${esc(r.vehicle_id)}</b>
+        <small>${esc(r.engine_model)} · гаражный ${esc(r.garage_no || "—")} · проверка ${d(r.last_checked_at)}</small>
+        <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <button class="tk" data-t="${esc(r.ticket_id)}">заявка ${esc(r.ticket_id)} ›</button>` : ""}</div></div>
+      <span class="prio ${GROUP[r.group][1]}">${GROUP[r.group][0]}</span></div>`).join("")
+    : `<div class="empty">Машин в этой группе нет</div>`;
+  return `<div class="ftiles">${tile("quarantine")}${tile("attention")}${tile("normal")}</div>
+    <div class="fhint">${{ quarantine: "Срочно — дефектовка до выпуска в рейс. Первыми — где руководство велит остановить двигатель, дальше по силе отклонения.",
+      attention: "Внимание — ближайшее ТО под наблюдением, повторить сбойную запись, проверить узел на следующей проверке.",
+      normal: "Норма — последняя проверка без отклонений.", all: "Весь парк по последней проверке." }[S.fleetGroup]}
+      ${S.fleetGroup !== "all" ? `<button class="linkb" data-g="all">весь парк ›</button>` : ""}</div>
+    <div class="chips" id="fsort"><span class="kv">Порядок:</span>${Object.entries(FSORT).map(([k, t]) =>
+      `<button class="chip ${S.fleetSort === k ? "on" : ""}" data-sort="${k}">${t}</button>`).join("")}</div>
+    <div class="list" id="flist">${list}</div>`;
+}
+function fleetQueue(o) {
+  const n = Object.values(o.queue).reduce((a, x) => a + x.length, 0);
+  const block = u => {
+    const ts = o.queue[u];
+    return `<div class="section"><h3>${esc(o.queue_titles[u])} · ${ts.length}</h3>${ts.length ? ts.map(t =>
+      `<div class="sess qrow" data-v="${esc(t.vehicle_id)}" data-t="${esc(t.ticket_id)}"><span class="prio ${u}">${esc(t.ticket_id)}</span>
+        <div><b>${esc(t.model || "")} · ${esc(t.vehicle_id)}</b> <small>гаражный ${esc(t.garage_no || "—")}</small><br>
+        <small>${dt(t.created_at)} · ${t.operations} ${t.operations === 1 ? "работа" : t.operations < 5 ? "работы" : "работ"} · ${esc(t.status)}</small></div></div>`).join("")
+      : `<div class="kv">Заявок нет</div>`}</div>`;
+  };
+  const parts = o.parts.length ? `<ol class="parts">${o.parts.map(p => `<li><span>${esc(p.part)}</span>
+      <b title="${esc(p.tickets.join(", "))}">× ${p.count}</b></li>`).join("")}</ol>` : `<div class="kv">В заявках запчастей нет</div>`;
+  return `<div class="fhint">Очередь ремзоны — заявки, переданные в ТОиР, по сроку. Нормо-часов и численности
+      ремонтников в данных нет, поэтому загрузка — числом заявок и работ. Всего заявок: ${n}.</div>
+    ${["high", "medium", "low"].map(block).join("")}
+    <div class="section"><h3>Запчасти по заявкам</h3><div class="kv" style="margin-bottom:6px">Сумма строк «Запчасти» всех заявок; одна строка — один раз на заявку.</div>${parts}</div>`;
+}
+function fleetStats(o) {
+  const bt = o.stats.by_type, max = Math.max(1, ...bt.map(e => e.count));
+  const types = bt.length ? bt.map(e => `<div class="hb"><div class="bl"><span>${esc(e.title)}</span>
+      <b>${e.count}${e.urgent ? ` <i>· срочно ${e.urgent}</i>` : ""}</b></div>
+      <div class="bt"><i class="u" style="width:${100 * e.urgent / max}%"></i><i style="width:${100 * (e.count - e.urgent) / max}%"></i></div></div>`).join("")
+    : `<div class="kv">Отклонений нет</div>`;
+  const eng = o.stats.by_engine.map(e => `<div class="hb"><div class="bl"><span>${esc(e.engine_model)}</span><b>${e.vehicles} маш.</b></div>
+      <div class="bt">${["quarantine", "attention", "normal"].map(g => `<i class="${g}" style="width:${100 * e[g] / e.vehicles}%"></i>`).join("")}</div>
+      <div class="kv">срочно ${e.quarantine} · внимание ${e.attention} · норма ${e.normal}</div></div>`).join("");
+  return `<div class="section"><h3>Неисправности по типам</h3><div class="kv" style="margin-bottom:8px">По последней проверке каждой машины, тип установлен.
+      <span class="key u"></span> срочно <span class="key"></span> остальные</div>${types}</div>
+    <div class="section"><h3>Состояние по моделям двигателей</h3><div class="kv" style="margin-bottom:8px">
+      <span class="key quarantine"></span> срочно <span class="key attention"></span> внимание <span class="key normal"></span> норма</div>${eng}</div>`;
+}
 async function screenFleet() {
   document.body.className = "";
-  const o = await api("/fleet");
-  S.fleetGroup = S.fleetGroup || "quarantine";
-  const tile = g => `<button class="ftile ${g} ${S.fleetGroup === g ? "on" : ""}" data-g="${g}">
-      <b>${o.counts[g]}</b><span>${esc(o.titles[g])}</span></button>`;
-  const PR = { high: "high", medium: "medium", low: "low" };
-  const rows = o.vehicles.filter(r => r.group === S.fleetGroup);
-  const list = rows.length ? rows.map((r, i) => `<div class="row frow" data-v="${esc(r.vehicle_id)}">
-      <div class="rank">${S.fleetGroup === "normal" ? "" : i + 1}</div>
-      <div class="main"><b>${esc(r.model || r.make || r.vehicle_type || "")} · ${esc(r.vehicle_id)}</b>
-        <small>${esc(r.engine_model)} · гаражный ${esc(r.garage_no || "—")} · ${d(r.last_checked_at)}${r.anomaly_score != null ? " · оценка " + num(r.anomaly_score) : ""}</small>
-        <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <button class="tk" data-t="${esc(r.ticket_id)}">заявка ${esc(r.ticket_id)} ›</button>` : ""}</div></div>
-      ${r.priority && S.fleetGroup !== "quarantine" ? `<span class="prio ${PR[r.priority]}">${PRIO[r.priority]}</span>` : ""}</div>`).join("")
-    : `<div class="empty">Машин в этой группе нет</div>`;
-  $app.innerHTML = bar("Состояние парка", "главный механик · по последней проверке", { back: "#/" }) + `<main>
-    <div class="ftiles">${tile("quarantine")}${tile("attention")}${tile("normal")}</div>
-    <div class="fhint">${{ quarantine: "Высокий приоритет — дефектовка до выпуска в рейс. Первыми — где руководство велит остановить двигатель, дальше по силе отклонения.",
-      attention: "Ближайшее ТО под наблюдением, повторить сбойную запись, проверить узел на следующей проверке.",
-      normal: "Последняя проверка в норме — машина работает." }[S.fleetGroup]} Нажми на машину — вердикт, история проверок и график.</div>
-    <div class="list" id="flist">${list}</div></main>`;
-  document.querySelector(".ftiles").addEventListener("click", e => {
-    const b = e.target.closest("[data-g]"); if (b) { S.fleetGroup = b.dataset.g; screenFleet(); } });
-  document.getElementById("flist").addEventListener("click", e => {
+  const o = S.fleet = await api("/fleet");
+  S.fleetGroup = S.fleetGroup || "quarantine"; S.fleetSort = S.fleetSort || "urgency"; S.fleetTab = S.fleetTab || "cars";
+  const TABS = { cars: "Машины", queue: "Ремзона", stats: "Статистика" };
+  const body = { cars: fleetVehicles, queue: fleetQueue, stats: fleetStats }[S.fleetTab](o);
+  $app.innerHTML = bar("Главный механик", "состояние парка по последней проверке", { back: "#/" }) + `<main>
+    <div class="fsum">${["quarantine", "attention", "normal"].map(g => `<span class="${g}"><b>${o.counts[g]}</b> ${GROUP[g][0].toLowerCase()}</span>`).join("")}</div>
+    <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, t]) =>
+      `<button role="tab" aria-selected="${S.fleetTab === k}" class="${S.fleetTab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
+    <div id="fbody">${body}</div></main>`;
+  $app.querySelector("main").addEventListener("click", e => {
+    const tab = e.target.closest("[data-tab]"); if (tab) { S.fleetTab = tab.dataset.tab; screenFleet(); return; }
+    const g = e.target.closest("[data-g]"); if (g) { S.fleetGroup = g.dataset.g; screenFleet(); return; }
+    const so = e.target.closest("[data-sort]"); if (so) { S.fleetSort = so.dataset.sort; screenFleet(); return; }
     const tk = e.target.closest("[data-t]"); S.openTicket = tk ? tk.dataset.t : null;
-    const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/fleet"; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); } });
+    const r = e.target.closest("[data-v]"); if (r) { S.backTo = "#/fleet"; S.session = null; location.hash = "#/v/" + encodeURIComponent(r.dataset.v); }
+  });
 }
 
 // ---- screen 2: vehicle and its checks -------------------------------------------------------

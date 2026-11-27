@@ -147,7 +147,7 @@ def store():
 def fleet_overview():
     """B3, the chief mechanic: the fleet grouped by the rules over each vehicle's latest check."""
     from .overview import overview
-    return overview(fleet(), store().tickets())
+    return overview(fleet(), store().tickets(full=True))
 
 
 @app.get("/vehicles/{vehicle_id}")

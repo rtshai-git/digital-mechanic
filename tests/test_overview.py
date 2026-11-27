@@ -22,3 +22,23 @@ def test_failed_recording_needs_attention_and_ticket_is_shown():
     assert by["P456AT178"]["group"] == "attention" and "повторить запись" in by["P456AT178"]["reason"]
     assert by["B418HK98"]["group"] == "quarantine" and by["B418HK98"]["ticket_id"] == "TKT-0007"
     assert "растёт" in by["B418HK98"]["reason"]
+
+
+def test_chief_mechanic_queue_stats_and_parts():
+    """#26: tickets by priority as the shop's queue, faults by type and engine, parts summed."""
+    t = [{"vehicle_id": "B418HK98", "session_id": "S-0008", "ticket_id": "TKT-0001", "urgency": "medium",
+          "created_at": "2026-11-27T10:00", "anomaly_type": "F01", "operations": ["a", "b"],
+          "spare_parts": ["Прокладка  крышки", "Шайба"]},
+         {"vehicle_id": "B418HK98", "session_id": "S-0009", "ticket_id": "TKT-0002", "urgency": "high",
+          "created_at": "2026-11-27T11:00", "anomaly_type": "F01", "operations": ["a"],
+          "spare_parts": ["прокладка крышки"]}]
+    o = overview(Fleet(VEHICLES), t)
+    assert [x["ticket_id"] for x in o["queue"]["high"]] == ["TKT-0002"]
+    med = o["queue"]["medium"][0]
+    assert med["operations"] == 2 and "после неё проверка" in med["status"]     # S-0009 came after S-0008
+    assert o["queue"]["high"][0]["status"] == "передана в ТОиР"                  # nothing after the latest check
+    assert o["parts"][0] == {"part": "Прокладка крышки", "count": 2, "tickets": ["TKT-0001", "TKT-0002"]}
+    st = o["stats"]
+    assert sum(e["vehicles"] for e in st["by_engine"]) == sum(o["counts"].values())
+    anomalies = [r for r in o["vehicles"] if r["last_status"] == "anomaly"]
+    assert 0 < sum(e["count"] for e in st["by_type"]) <= len(anomalies)
