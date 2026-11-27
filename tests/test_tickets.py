@@ -27,6 +27,8 @@ OPS = ["Проверить и отрегулировать тепловые за
 
 @pytest.fixture(scope="module")
 def fleet():
+    if not VEHICLES.is_file():          # #45: a clean clone has no customer data until fetch_materials
+        pytest.skip("customer data not present")
     return Fleet(VEHICLES)
 
 
