@@ -301,6 +301,14 @@ button.ref::after { content: " ↗"; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
   .wave i { height: 12px; }
 }
+/* #38: a laptop in the repair shop (Q&A 27.11) — the same screens, a wider column, so a card and
+   its actions fit 800 px of height and lines do not break every few words */
+@media (min-width: 1024px) {
+  .app { max-width: 820px; }
+  .cta .btn { max-width: 796px; }
+  .msg { max-width: 82%; }
+  .verdict .head { font-size: 21px; }
+}
 </style>
 </head>
 <body>
