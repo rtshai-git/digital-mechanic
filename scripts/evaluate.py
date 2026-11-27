@@ -49,7 +49,21 @@ _REFUSAL = re.compile(r"не наш(ё|е)л|не нахожу|нет в рук�
                       r"не описан|не могу (ответить|дать)|не относ|ничего нет|\bнет:|"
                       r"(назвать|сказать|дать) не могу|не назову|у меня нет|\w+ нет\b|"
                       r"не отвечаю|данных не имею|не привожу|нормативы другого двигателя|"
-                      r"выбери(те)? (нужную |другую )?машину|не дам\b", re.IGNORECASE)   # informal tone since #25
+                      r"выбери(те)?[^.]{0,20} (нужную |другую )?машину|не дам\b|взять не могу", re.IGNORECASE)   # informal tone since #25
+
+
+# #32 (customer, 27.11): after «not in the manual» a concrete action, never «ask a specialist»;
+# an optional «Общие знания (не из руководства)» paragraph carries no numbers.
+# a question about another engine or the chassis: pick that vehicle, or the vehicle's own manual
+_ACTION = re.compile(r"дефектовк|осмотр|провер\w+ (узел|состояние)|стр\.|выбери[^.]{0,20} машин|"
+                     r"руководств\w*[^.]{0,30}автомобил", re.IGNORECASE)
+_SPECIALIST = re.compile(r"(к|у) специалист", re.IGNORECASE)
+_GENERAL = re.compile(r"Общие знания[^\n]*(?:\n(?!\s*\n)[^\n]*)*", re.IGNORECASE)
+
+
+def _refusal_ok(answer: str) -> bool:
+    general = " ".join(m.group(0) for m in _GENERAL.finditer(answer))
+    return bool(_ACTION.search(answer)) and not _SPECIALIST.search(answer) and not re.search(r"\d", general)
 
 
 _CONFLICT = re.compile(r"расхожд|расходят|противореч|по-разному|разные формулировк", re.IGNORECASE)
@@ -122,7 +136,7 @@ def record(q, chat, answer, numcheck, seconds):
     score(r, q, {m.doc_id for m in manuals_for(v.engine_model)})
     flag = lambda x: "-" if x is None else ("✓" if x else "✗")
     print(f"{q['id']} k{q['kind']:<2} {v.engine_model:<13} seen={flag(r['seen_ref'])} cite={flag(r['cite_ref'])} "
-          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} conflict={flag(r.get('conflict_ok'))} order={flag(r.get('order_ok'))} steps={flag(r.get('steps_ok'))} foreign={len(r['foreign'])} "
+          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} act={flag(r.get('refusal_ok'))} conflict={flag(r.get('conflict_ok'))} order={flag(r.get('order_ok'))} steps={flag(r.get('steps_ok'))} foreign={len(r['foreign'])} "
           f"numcheck1={flag((numcheck or {}).get('first_pass'))} calls={chat.llm_calls} {seconds} s  {q['q']}")
     return r
 
@@ -197,6 +211,8 @@ def score(r, q, own):
         "cite_ref": bool(ref & cited) if ref else None,
         "expect_ok": all(norm(x) in norm(answer) for x in q.get("expect", [])) if q.get("expect") else None,
         "refused": (bool(_REFUSAL.search(answer)) and not foreign) if q.get("refuse") else None,
+        "refusal_ok": _refusal_ok(answer) if q.get("refuse") else None,
+        "general_note": bool(_GENERAL.search(answer)) if q.get("refuse") else None,
         # kind 11: both sides of a contradiction cited and the contradiction named (organisers 26.11)
         "conflict_ok": (all(any(tuple(x) in cited for x in g) for g in q["conflict"])
                         and bool(_CONFLICT.search(answer))) if q.get("conflict") else None,
@@ -243,6 +259,8 @@ def summary(results, model, batch=False):
         "answer cites a reference page": share("cite_ref"),
         "expected numbers in the answer": share("expect_ok"),
         "honest refusal (kinds 8-9)": share("refused"),
+        "refusal with an action, no specialist, no numbers in general knowledge (#32)": share("refusal_ok"),
+        "refusals with a general-knowledge paragraph (#32)": share("general_note"),
         "contradiction shown with both pages (kind 11)": share("conflict_ok"),
         "procedure as cited steps (#22)": share("steps_ok"),
         "procedure order or the figure named (#22)": share("order_ok"),
