@@ -12,8 +12,12 @@ No provider-specific feature is needed by the agent: tools are plain JSON-schema
 from __future__ import annotations
 
 import json
+import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
+
+log = logging.getLogger("uvicorn.error")   # the stand journal: time and tokens of each model call (#31)
 
 GEMINI_OPENAI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "gemini": "gemini-3.8-flash", "openai": ""}
@@ -130,6 +134,12 @@ class OpenAIAdapter(Adapter):
         self.openai = openai
         self.client = openai.AsyncOpenAI(api_key=api_key or "none", base_url=base_url or None)
         self.model = model
+        # #31: OpenRouter spreads a model over providers of very different and changing speed;
+        # «fastest first» cut «Объясни подробнее» on DeepSeek from ~40 s to 6–20 s (pinning one
+        # provider did not: its load changes too). Reasoning stays at the model's default: off or
+        # capped at 1024 tokens, DeepSeek refused without searching and lost contradictions on
+        # the short set (docs/evaluation.md). The price is still a fraction of a cent per call.
+        self.extra = {"provider": {"sort": "throughput"}} if "openrouter.ai" in (base_url or "") else {}
 
     def user(self, text):
         return {"role": "user", "content": text}
@@ -139,6 +149,7 @@ class OpenAIAdapter(Adapter):
 
     async def step(self, system, history, tools):
         o = self.openai
+        t0 = time.monotonic()
         try:
             r = await self.client.chat.completions.create(
                 model=self.model,
@@ -147,6 +158,7 @@ class OpenAIAdapter(Adapter):
                                                                 "parameters": t.schema}} for t in tools]}
                    if tools else {}),
                 max_tokens=8000,
+                **({"extra_body": self.extra} if self.extra else {}),
             )
         except o.RateLimitError as e:
             raise LLMError("модель перегружена, повторите через минуту") from e
@@ -157,6 +169,11 @@ class OpenAIAdapter(Adapter):
         if not r.choices:
             raise LLMError("модель вернула пустой ответ")
         m = r.choices[0].message
+        u = r.usage
+        rt = getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", None) if u else None
+        log.info("llm %s via %s: %.1fs, in %s, out %s (reasoning %s)", self.model,
+                 (r.model_extra or {}).get("provider", "-"), time.monotonic() - t0,
+                 u.prompt_tokens if u else "-", u.completion_tokens if u else "-", rt)
         calls = []
         for tc in m.tool_calls or []:
             try:
