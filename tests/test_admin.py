@@ -242,3 +242,13 @@ def test_a_model_that_fails_the_scenarios_is_listed_not_chosen(tmp_path, monkeyp
     g = next(m for m in c.get("/admin/state").json()["models"] if m["model"] == "gemini-3.8-flash")
     assert g["unavailable"] and g["access"] == "Google напрямую"
     assert c.post("/admin/state", json={"model": "gemini-3.8-flash"}).status_code == 422
+
+
+def test_unanswered_skips_a_conditional_clause():
+    # m2: «если подтёков нет» after «в руководстве» is a step of an answer, not «the manual has no answer»
+    from mechanic.refusal import unanswered, REFUSAL
+    assert not unanswered("В руководстве сказано осмотреть соединения, если подтёков нет, проверь фильтр.")
+    assert not unanswered("Шаги в руководстве: осмотри соединения — если подтёков нет, проверь фильтр.")
+    assert unanswered("В руководствах ЯМЗ-236М2 давления в шинах нет. Смотри документацию на шасси.")
+    assert unanswered("Цены на запчасти в руководстве по ремонту ЗМЗ-5234.10 я не вижу, и этой информации у меня нет.")
+    assert REFUSAL.search("В руководстве этого нет.")

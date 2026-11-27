@@ -6,7 +6,9 @@ CORE — the agent says the manual does not answer: what the admin journal recor
 """
 import re
 
-_GAP = r"(?:[^.]|\.(?=\d)){0,80}"      # a designation like «ЗМЗ-5234.10» does not end the sentence
+# a designation like «ЗМЗ-5234.10» does not end the sentence; «;», «:», a dash or «если» start another
+# clause — «в руководстве … осмотри, если подтёков нет» is an answer, not a gap (m2)
+_GAP = r"(?:(?!\bесли\b)[^.;:—–!?\n]|\.(?=\d)){0,80}"
 CORE = (r"не наш(ё|е)л|не нахожу|нет в руководств|в руководств\w*" + _GAP + r"\bнет\b|"
         r"в руководств\w*" + _GAP + r"не (описан|привод|указ|содерж|сказано)|руководств\w* не (да[её]т|содержит|описывает)")
 REFUSAL = re.compile(CORE + r"|не содерж|не привод|не указ|нет (данных|сведений|информации)|отсутству|"
