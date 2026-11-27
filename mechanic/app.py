@@ -338,6 +338,14 @@ async def chat_message(chat_id: str, body: ChatMessage):
         text = f"Получи результат проверки {chat.session_id} и объясни его подробнее."
     elif body.message and body.message.strip():
         text = body.message.strip()[:2000]
+        # owner 27.11: a typed or spoken «можно ехать?» / «покажи результат» gets the code answer
+        # at once (Gemini Decision 1 picks the intent); anything else or any doubt — the model
+        from .intent import classify
+        intent, _ = await classify(text)
+        if intent == "can_go":
+            return _detached(chat, agent().can_go(chat, text))
+        if intent == "diagnose":
+            return _detached(chat, agent().show_verdict(chat))
     else:
         raise HTTPException(422, "нужно сообщение или action")
     return _detached(chat, agent().send(chat, text, "command" if body.action else "user"))
