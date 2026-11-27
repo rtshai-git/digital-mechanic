@@ -96,6 +96,7 @@ async def main(names, mode):
     agent = Agent(make_adapter(s.llm_provider, s.llm_model, s.llm_api_key, s.llm_base_url), Fleet(s.vehicles_path),
                   Searcher(s.index_dir), s.mock_ml_url, s.mock_toir_url)
     agent.use_mode(mode)
+    agent.recall = False   # #37: each scenario starts clean, as on its own vehicle visit
     total, out = {}, {}
     for name in names:
         items = SCENARIOS[name]

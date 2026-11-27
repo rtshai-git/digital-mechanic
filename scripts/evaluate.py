@@ -114,6 +114,7 @@ def make_agent(settings, searcher, fleet, mode):
     agent = Agent(make_adapter(settings.llm_provider, settings.llm_model, settings.llm_api_key,
                                settings.llm_base_url), fleet, searcher, settings.mock_ml_url, settings.mock_toir_url)
     agent.use_mode(mode)
+    agent.recall = False   # #37: one question must not see the chats of earlier questions
     return agent
 
 

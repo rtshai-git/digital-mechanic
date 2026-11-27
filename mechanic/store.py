@@ -120,6 +120,19 @@ class Store:
     def messages(self, chat_id: str) -> list[dict]:
         return self._all("SELECT role, text, created_at FROM messages WHERE chat_id = ? ORDER BY id", (chat_id,))
 
+    def talks(self, vehicle_id: str, exclude: str | None = None, limit: int = 3) -> list[dict]:
+        """#37: the vehicle's latest chats in which the mechanic asked something, newest first:
+        {chat_id, session_id, created_at, last_at, messages[{role, text, created_at}], drafts}."""
+        rows = self._all(
+            "SELECT c.id AS chat_id, c.session_id, c.created_at, MAX(m.created_at) AS last_at FROM chats c "
+            "JOIN messages m ON m.chat_id = c.id WHERE c.vehicle_id = ? AND c.id != ? "
+            "GROUP BY c.id HAVING SUM(m.role = 'user') > 0 ORDER BY last_at DESC LIMIT ?",
+            (vehicle_id, exclude or "", limit))
+        for r in rows:
+            r["messages"] = self.messages(r["chat_id"])
+            r["drafts"] = self.drafts(r["chat_id"])
+        return rows
+
     # -- questions the manuals did not answer (#36) ----------------------------------------------
 
     def add_unanswered(self, chat_id: str, vehicle_id: str, engine_model: str, question: str, answer: str) -> None:

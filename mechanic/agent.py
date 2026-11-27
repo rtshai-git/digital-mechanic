@@ -117,6 +117,7 @@ class Agent:
         self.store = store or Store(":memory:")
         self.chats: dict[str, Chat] = {}
         self.mode = "agent"                  # R-15: agent | pipeline, switched on /admin (R-16)
+        self.recall = True                   # #37: earlier chats of the vehicle in a new one (off in evaluation)
         # Numbers continue after a restart: the store keeps earlier chats and drafts.
         self._ids = itertools.count(self.store.last_number("chats", "C-") + 1)
         self._drafts = itertools.count(self.store.last_number("drafts", "D-") + 1)
@@ -193,7 +194,16 @@ class Agent:
             raise KeyError("проверка не найдена у этой машины")
         chat = Chat(f"C-{next(self._ids):04d}", v, sid)
         self.chats[chat.id] = chat
+        talks = self.store.talks(v.vehicle_id) if self.recall else []
         self.store.add_chat(chat.id, v.vehicle_id, sid)
+        if talks:
+            # #37: earlier chats about this vehicle, by code; stored as a button note so a restart
+            # rebuilds it into the history of both modes
+            from .memory import talks_brief
+            note = talks_brief(talks, v)
+            self.store.add_message(chat.id, "command", note)
+            chat.history.append(self.llm.user(note))
+            chat.log.append({"t": time.time(), "tool": "recall", "by": "code", "chats": [t["chat_id"] for t in talks]})
         return chat
 
     def system(self, chat: Chat) -> str:

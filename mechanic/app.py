@@ -156,7 +156,12 @@ def get_vehicle(vehicle_id: str):
     v = fleet().get(vehicle_id)
     if v is None:
         raise HTTPException(404, "машина не найдена")
+    last = store().talks(v.vehicle_id, limit=1)
     return {**v.summary(), "tickets": store().tickets(v.vehicle_id, full=True),
+            # #37: «Продолжить разговор от …» — the latest chat in which the mechanic asked something
+            "last_talk": {"chat_id": last[0]["chat_id"], "session_id": last[0]["session_id"],
+                          "at": last[0]["last_at"],
+                          "asked": sum(1 for m in last[0]["messages"] if m["role"] == "user")} if last else None,
             "manuals": [{"doc_id": m.doc_id, "manual": m.manual, "title": m.title, "pages": m.pages}
                         for m in manuals_for(v.engine_model)],
             "sessions": [{k: s.get(k) for k in ("session_id", "checked_at", "status", "anomaly_type",

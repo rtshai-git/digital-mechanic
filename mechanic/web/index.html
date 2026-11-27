@@ -76,6 +76,7 @@ main { flex: 1; padding: 12px 12px 28px; }
 .vwhen { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; margin: 0 2px 6px; min-height: 24px; }
 .linkb { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; min-height: 44px; padding: 0 4px; }
 .verdict.wait { border-left-color: var(--accent); min-height: 72px; display: flex; align-items: center; }
+.btn.cont { margin-top: 8px; border: 1px solid var(--line-hi); }
 .btn.wide { display: block; width: 100%; font-size: 17px; padding: 15px 18px; border-radius: 12px; margin-bottom: 10px; }
 .asks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 details.fold { padding: 0 14px; } details.fold > summary { cursor: pointer; min-height: 52px; display: flex; align-items: center;
@@ -702,7 +703,11 @@ async function screenVehicle(id) {
     : vd.ticket_allowed ? `<button class="btn primary wide" data-ask="order">Оформи заявку</button>`
     : `<button class="btn primary wide" data-ask="explain">Объясни подробнее</button>`;
   const chips = [...(vd.ticket_allowed || own ? [["explain", "Объясни подробнее"]] : []), ...asks(vd).map(q => ["q", q]), ["own", "Свой вопрос…"]];
-  document.getElementById("vact").innerHTML = main + `<div class="asks">${chips.map(([k, t]) =>
+  // #37: a repair takes days — the latest talk about this vehicle is one tap away (another shift too)
+  const lt = v.last_talk && v.last_talk.chat_id !== c.id ? v.last_talk : null;
+  const cont = lt ? `<button class="btn ghost wide cont" data-cont="${esc(lt.chat_id)}">Продолжить разговор от ${esc(dt(lt.at))} ·
+      ${lt.asked} ${lt.asked === 1 ? "вопрос" : lt.asked < 5 ? "вопроса" : "вопросов"} ›</button>` : "";
+  document.getElementById("vact").innerHTML = main + cont + `<div class="asks">${chips.map(([k, t]) =>
     `<button class="chip" data-ask="${k}" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
   document.getElementById("vslot").addEventListener("click", e => {
     if (e.target.closest("[data-toggle]")) { open = !open; draw(); }
@@ -711,6 +716,8 @@ async function screenVehicle(id) {
     const tk = e.target.closest("[data-tk]");
     if (tk) { const fd = document.getElementById("ftk"), t = document.getElementById("t-" + tk.dataset.tk);
               fd.open = true; if (t) { t.open = true; t.scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
+    const ct = e.target.closest("[data-cont]");
+    if (ct) { crumb("continue " + ct.dataset.cont); S.chat = null; location.hash = "#/chat/" + ct.dataset.cont; return; }
     const a = e.target.closest("[data-ask]"); if (!a) return;
     const k = a.dataset.ask; crumb("ask " + k);
     if (k === "order") toChat(c, { message: ORDER }, ORDER);
@@ -903,17 +910,24 @@ let REC = null;
 function listen(btn, onInterim, onFinal, onEnd) {
   if (REC) { REC.abort(); return; }
   const r = REC = new SR(); r.lang = "ru-RU"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  let final = "";
+  let final = "", heard = "", failed = false;
   btn.classList.add("on"); btn.setAttribute("aria-label", "Слушаю — нажми, чтобы остановить");
+  // Safari: the result list is not iterable and the last phrase often never comes marked final,
+  // so results are read by index and what was heard last counts when the recogniser stops.
   r.onresult = e => {
-    let t = ""; for (const x of e.results) t += x[0].transcript;
-    if (e.results[e.results.length - 1].isFinal) final = t.trim(); else onInterim(t);
+    let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+    heard = t.trim();
+    if (e.results[e.results.length - 1].isFinal) final = heard; else onInterim(t);
   };
-  r.onerror = e => { crumb("voice error " + e.error);
-    onEnd(e.error === "not-allowed" || e.error === "service-not-allowed" ? "Нет доступа к микрофону — разреши его в браузере."
-      : e.error === "no-speech" ? "Не расслышал. Нажми микрофон и скажи ещё раз." : e.error === "aborted" ? "" : "Голос не распознан, напиши текстом."); };
+  r.onerror = e => { crumb("voice error " + e.error); failed = !heard;
+    onEnd(e.error === "not-allowed" ? "Нет доступа к микрофону — разреши его для этого сайта в настройках браузера."
+      : e.error === "service-not-allowed" ? "Распознавание речи выключено. На iPhone: Настройки → Основные → Клавиатура → «Диктовка»; и разреши микрофон для сайта."
+      : e.error === "no-speech" ? "Не расслышал. Нажми микрофон и скажи ещё раз." : e.error === "aborted" ? ""
+      : `Голос не распознан (${e.error}), напиши текстом.`); };
   r.onend = () => { REC = null; btn.classList.remove("on"); btn.setAttribute("aria-label", "Сказать голосом");
-    if (final) { crumb("voice " + final.length + " chars"); onFinal(final); } else onEnd(null); };
+    final = final || heard;
+    if (final) { crumb("voice " + final.length + " chars"); onFinal(final); }
+    else if (!failed) onEnd(null); };   // after an error its message stays on the screen
   try { r.start(); } catch (err) { REC = null; btn.classList.remove("on"); onEnd("Голос недоступен: " + err.message); }
 }
 // «диагностика», «получи результат», «запусти проверку» — the same as the verdict button.
