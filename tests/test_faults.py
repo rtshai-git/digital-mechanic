@@ -34,3 +34,12 @@ def test_no_instruction_cases_in_customer_data():
             if r["status"] == "anomaly" and not faults.has_instruction(r["engine"], r["anomaly_type"])}
     assert miss == {("P854BT78", "F14"), ("T801PO178", "F11"), ("M260EH47", "F13"), ("K354KC98", "F12"),
                     ("Y652CK98", "F08"), ("C808CM178", "F09"), ("C933KX98", "F09")}
+
+
+def test_status_names_the_fault_not_its_code():
+    # #41: «смотрю справку по F02…» showed the code to the mechanic
+    from mechanic.agent import _status_text
+    from mechanic.llm import ToolCall
+    t = _status_text(ToolCall(id="1", name="fault_reference", args={"code": "F02"}))
+    assert "F02" not in t and "низкое давление масла" in t
+    assert "F99" not in _status_text(ToolCall(id="2", name="fault_reference", args={"code": "F99"}))

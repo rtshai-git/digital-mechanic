@@ -20,6 +20,20 @@ def _data() -> dict:
     return json.loads(_PATH.read_text(encoding="utf-8"))
 
 
+# TZ v6, section 5: the mock's codes F01-F14 — the mechanic sees the words, never the code (#34 №11, #41)
+TITLES = {
+    "F01": "клапанный механизм", "F02": "низкое давление масла", "F03": "перегрев, охлаждающая жидкость в масле",
+    "F04": "ремённый привод агрегатов", "F05": "генератор", "F06": "сцепление", "F07": "коробка передач",
+    "F08": "дизельная топливоподача", "F09": "турбокомпрессор, наддув", "F10": "компрессор пневмотормозов, насос ГУР",
+    "F11": "рециркуляция отработавших газов", "F12": "зажигание", "F13": "подача бензина", "F14": "цепь ГРМ, гидронатяжитель",
+}
+
+
+def title(code: str) -> str:
+    """Words for a fault code; an unknown code gives a neutral word, not the code."""
+    return TITLES.get((code or "").strip().upper(), "этой неисправности")
+
+
 def fault_class(code: str) -> str | None:
     for cls, codes in _data()["classes"].items():
         if code in codes:

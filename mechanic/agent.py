@@ -576,7 +576,7 @@ def _status_text(call: ToolCall) -> str:
         "search_manual": f"ищу в руководстве: {a.get('query', '')}…",
         "get_page": f"читаю стр. {a.get('page', '')}…",
         "follow_ref": f"перехожу по ссылке {a.get('ref', '')}…",
-        "fault_reference": f"смотрю справку по {a.get('code', '')}…",
+        "fault_reference": f"смотрю справку: {faults.title(a.get('code', ''))}…",
         "check_history": "смотрю историю проверок…",
         "draft_ticket": "собираю черновик заявки…",
         "submit_ticket": "отправляю заявку в ТОиР…",
