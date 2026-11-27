@@ -120,8 +120,18 @@ class Searcher:
         for ranked, w in lists:
             for rank, cid in enumerate(ranked):
                 scores[cid] = scores.get(cid, 0.0) + w / (RRF_K + rank + 1)
-        best = sorted(scores.items(), key=lambda kv: -kv[1])[:top_k]
-        return [self._fragment(cid, s) for cid, s in best]
+        # One fragment per page, its best: three chunks of one page used to take three of the
+        # top_k places, and the page the answer needed came sixth.
+        out, pages = [], set()
+        for cid, s in sorted(scores.items(), key=lambda kv: -kv[1]):
+            f = self._fragment(cid, s)
+            if (f.doc_id, f.page) in pages:
+                continue
+            pages.add((f.doc_id, f.page))
+            out.append(f)
+            if len(out) == top_k:
+                break
+        return out
 
     def _fragment(self, cid: int, score: float) -> Fragment:
         doc_id, page, section, kind, text = self.con.execute(

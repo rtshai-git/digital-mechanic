@@ -28,7 +28,7 @@ from .prompt import SYSTEM_PIPELINE, session_block
 if TYPE_CHECKING:
     from .agent import Agent, Chat
 
-TOP_K = 5             # fragments by the question
+TOP_K = 6             # pages by the question (one fragment each)
 FULL_PAGES = 3        # pages given whole (tables, procedures)
 PAGE_CHARS = 6000
 HISTORY = 6           # earlier messages of the chat given as context

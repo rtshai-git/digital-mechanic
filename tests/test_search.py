@@ -29,3 +29,8 @@ def test_unknown_engine_finds_nothing(searcher):
 def test_valve_clearance_yamz236(searcher):
     pages = {(f.doc_id, f.page) for f in searcher.search("какой зазор клапанов ставить", "ЯМЗ-236М2", top_k=5)}
     assert ("yamz236-re", 33) in pages or ("yamz236-re", 31) in pages or ("yamz236-rk", 269) in pages
+
+
+def test_one_fragment_per_page(searcher):
+    found = [(f.doc_id, f.page) for f in searcher.search("Какое масло заливать?", "ЗМЗ-5234.10", top_k=10)]
+    assert len(found) == len(set(found)) == 10
