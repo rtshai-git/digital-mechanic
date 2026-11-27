@@ -100,3 +100,18 @@ def test_typed_show_result_is_kept_and_answered(tmp_path):
     assert a.store.messages(chat.id)[0]["text"] == "покажи результат"
     r = agent(db, fleet).get_chat(chat.id)
     assert r.user_turns == chat.user_turns == 2
+
+
+@needs_data
+def test_recall_note_counts_as_a_turn(tmp_path):
+    # #44: a chat opened with the #37 recall note counts the same turns live and after a restart
+    fleet = Fleet(VEHICLES)
+    db = tmp_path / "s.sqlite"
+    a = agent(db, fleet)
+    first = a.open_chat("B418HK98", "S-0009")
+    a.store.add_message(first.id, "user", "Какой зазор клапанов?")
+    a.store.add_message(first.id, "assistant", "0,25-0,30 мм.")
+    a.recall = True
+    chat = a.open_chat("B418HK98", "S-0009")
+    assert [m["role"] for m in a.store.messages(chat.id)] == ["command"]
+    assert chat.user_turns == agent(db, fleet).get_chat(chat.id).user_turns == 1

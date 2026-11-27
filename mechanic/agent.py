@@ -202,6 +202,7 @@ class Agent:
             from .memory import talks_brief
             note = talks_brief(talks, v, sid)
             self.store.add_message(chat.id, "command", note)
+            chat.user_turns += 1   # #44: a stored non-answer message is a turn on restore — count it here too
             chat.history.append(self.llm.user(note))
             chat.log.append({"t": time.time(), "tool": "recall", "by": "code", "chats": [t["chat_id"] for t in talks]})
         return chat
