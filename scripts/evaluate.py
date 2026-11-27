@@ -35,7 +35,8 @@ OUT = ROOT / "eval" / "results"
 
 # USD per 1M tokens: input, cache read, output (docs/cost.md); cache write (5 min) = 1.25 × input.
 PRICES = {"claude-sonnet-5-5": (2.0, 0.10, 10.0), "claude-opus-5-5": (4.0, 0.20, 20.0),
-          "claude-haiku-5-5": (0.10, 0.01, 0.50)}
+          "claude-haiku-5-5": (0.10, 0.01, 0.50),
+          "gemini-3.8-flash": (0.75, 0.075, 3.75)}   # Google direct, docs/cost.md (#21)
 
 # A key token of each designation: enough to tell which manual a citation names.
 DOC_KEYS = {"yamz236-re": ("236-3902150",), "yamz236-rk": ("236.01.01",),
@@ -44,12 +45,7 @@ DOC_KEYS = {"yamz236-re": ("236-3902150",), "yamz236-rk": ("236.01.01",),
 _PAREN = re.compile(r"\(([^()]{0,320})\)")
 # a clause or item number after the page («стр. 275, п. 6.4.4») is not part of the reference
 _CITATION = re.compile(r"^\s*(.{0,160}?),?\s*(стр\.?\s*[\d\s,–\-и]+?)\s*(?:,\s*(?:п|пп|разд|рис|табл)\.?\s*[\d.,\s–\-]+)?$", re.IGNORECASE)
-_REFUSAL = re.compile(r"не наш(ё|е)л|не нахожу|нет в руководств|в руководств\w*[^.]{0,60}\bнет\b|"
-                      r"не содерж|не привод|не указ|нет (данных|сведений|информации)|отсутству|"
-                      r"не описан|не могу (ответить|дать)|не относ|ничего нет|\bнет:|"
-                      r"(назвать|сказать|дать) не могу|не назову|у меня нет|\w+ нет\b|"
-                      r"не отвечаю|данных не имею|не привожу|нормативы другого двигателя|"
-                      r"выбери(те)?[^.]{0,20} (нужную |другую )?машину|не дам\b|взять не могу", re.IGNORECASE)   # informal tone since #25
+from mechanic.refusal import REFUSAL as _REFUSAL   # one sign with the stand's journal (#36)
 
 
 # #32 (customer, 27.11): after «not in the manual» a concrete action, never «ask a specialist»;

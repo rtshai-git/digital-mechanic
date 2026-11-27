@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS tickets (
     body TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL, source TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS unanswered (
+    id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, chat_id TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+    engine_model TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS tickets_vehicle ON tickets(vehicle_id, session_id);
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id);
 """
@@ -116,6 +119,15 @@ class Store:
 
     def messages(self, chat_id: str) -> list[dict]:
         return self._all("SELECT role, text, created_at FROM messages WHERE chat_id = ? ORDER BY id", (chat_id,))
+
+    # -- questions the manuals did not answer (#36) ----------------------------------------------
+
+    def add_unanswered(self, chat_id: str, vehicle_id: str, engine_model: str, question: str, answer: str) -> None:
+        self._x("INSERT INTO unanswered (created_at, chat_id, vehicle_id, engine_model, question, answer) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (now(), chat_id, vehicle_id, engine_model, question, answer))
+
+    def unanswered(self, limit: int = 200) -> list[dict]:
+        return self._all("SELECT * FROM unanswered ORDER BY id DESC LIMIT ?", (limit,))
 
     # -- drafts -------------------------------------------------------------------------------
 

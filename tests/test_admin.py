@@ -59,7 +59,7 @@ def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
     assert s["mode"] == "pipeline" and s["mode_wired"] is True and s["model"] == "claude-opus-5-5"
     assert s["source"] == "admin"
     assert app_module.store().settings()["llm"]["value"] == "anthropic:claude-opus-5-5"
-    for bad in ({"model": "gpt-5"}, {"model": "gemini-3.8-flash"}, {"mode": "auto"}):
+    for bad in ({"model": "gpt-5"}, {"model": "gemini-1.0-pro"}, {"mode": "auto"}):
         assert c.post("/admin/state", json=bad).status_code == 422
 
 
@@ -217,3 +217,19 @@ def test_mechanic_page_has_no_mode_line(tmp_path, monkeypatch):
     """#27: mode and model only on /admin."""
     _, c = _app(tmp_path, monkeypatch)
     assert "Режим:" not in c.get("/").text
+
+
+def test_unanswered_questions_reach_the_admin(tmp_path, monkeypatch):
+    """#36: a mechanic's question answered «в руководстве этого нет» is listed on /admin; a button's
+    command and an ordinary answer are not."""
+    from mechanic.refusal import unanswered
+    assert unanswered("В руководстве ЗМЗ-5234.10 этого нет. Поставь на дефектовку.")
+    assert unanswered("Не нашёл в руководстве ресурса ремня.")
+    assert not unanswered("Заявки по этой проверке нет. Зазор 0,25–0,30 мм (РЭ, стр. 31).")
+    app_module, c = _app(tmp_path, monkeypatch)
+    st = app_module.store()
+    st.add_unanswered("C-0001", "B418HK98", "ЯМЗ-236М2", "Какое давление в шинах?", "В руководстве этого нет.")
+    assert c.get("/admin/unanswered").status_code == 401
+    c.post("/admin/login", json={"password": "s3cret"})
+    items = c.get("/admin/unanswered").json()["items"]
+    assert items[0]["question"] == "Какое давление в шинах?" and items[0]["engine_model"] == "ЯМЗ-236М2"

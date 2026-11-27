@@ -28,6 +28,8 @@ button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0;box-sh
 .chk{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.chk:first-child{border-top:0}
 .chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:7px;background:var(--ok)}.chk.bad i{background:var(--bad)}
 .chk small{display:block;color:var(--muted);font-size:13px}.chk.bad small{color:var(--bad)}
+.uq{padding:9px 0;border-top:1px solid var(--line);font-size:14px}.uq:first-child{border-top:0}
+.uq b{display:block}.uq small{color:var(--muted);font-size:13px}.uq details{margin-top:4px;color:var(--muted)}
 .now{font-size:14px;color:var(--muted)}.now b{color:var(--ink)}a{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -38,6 +40,7 @@ button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0;box-sh
 После перезапуска стенд берёт режим и модель из настроек развёртывания.</p>
 <div class="card"><h2>Состояние</h2><div id="status" class="now">проверяю…</div>
 <button class="ghost" id="recheck" type="button">проверить ещё раз</button></div>
+<div class="card"><h2>Вопросы без ответа</h2><div id="unans" class="now">…</div></div>
 <div class="card"><h2>Сейчас</h2><div class="now" id="now">…</div></div>
 <form id="f">
 <div class="card"><h2>Режим</h2><div id="modes"></div></div>
@@ -80,6 +83,18 @@ async function status() {
         <small>${c.ok ? "работает" + (c.detail ? " · " + esc(c.detail) : "") : esc(c.detail || "не работает")}</small></span></div>`).join("");
   } catch (e) { el.textContent = "Не удалось проверить: " + e.message; }
 }
+async function unanswered() {
+  const el = document.getElementById("unans");
+  try {
+    const r = await fetch("/admin/unanswered"); if (r.status === 401) return;
+    const d = await r.json();
+    el.innerHTML = d.items.length ? `<div style="margin-bottom:6px">Агент ответил «в руководстве этого нет» — ${d.items.length}. Поправь базу или спроси авторов руководства.</div>` +
+      d.items.map(x => `<div class="uq"><b>«${esc(x.question)}»</b><small>${esc(x.created_at.slice(8,10) + "." + x.created_at.slice(5,7) + " " + x.created_at.slice(11,16))} · ${esc(x.vehicle_id)} · ${esc(x.engine_model)} · чат ${esc(x.chat_id)}</small>
+        <details><summary>ответ агента</summary>${esc(x.answer)}</details></div>`).join("")
+      : "Пока нет: на все вопросы механиков руководства ответили.";
+  } catch (e) { el.textContent = "Не удалось загрузить: " + e.message; }
+}
+unanswered();
 document.getElementById("recheck").addEventListener("click", status);
 status();
 document.getElementById("out").addEventListener("click", async () => { await fetch("/admin/logout", { method: "POST" }); location.reload(); });

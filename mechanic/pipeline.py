@@ -77,7 +77,7 @@ async def turn(agent: "Agent", chat: "Chat", text: str, role: str) -> AsyncItera
     agent.count_llm(chat, "explain" if explain else "answer", step, t0)
     final = ("Модель отказалась отвечать на это сообщение. Переформулируйте вопрос о машине или руководстве."
              if step.stop == "refusal" else step.text.strip())
-    yield finish(agent, chat, text, final)
+    yield finish(agent, chat, text, final, role)
 
 
 # -- steps by code ----------------------------------------------------------------------------
@@ -159,7 +159,7 @@ def _history(agent: "Agent", chat: "Chat") -> list:
     return [agent.llm.user(t) if r == "user" else agent.llm.assistant_text(t) for r, t in turns]
 
 
-def finish(agent: "Agent", chat: "Chat", text: str, final: str) -> dict:
+def finish(agent: "Agent", chat: "Chat", text: str, final: str, role: str = "command") -> dict:
     """Number check without a rewrite (one call), store, the answer event."""
     from .documents import designate, manuals_for
     from .numcheck import scrub
@@ -171,6 +171,7 @@ def finish(agent: "Agent", chat: "Chat", text: str, final: str) -> dict:
         final = scrub(final, result.unconfirmed, result.cited[0][1] if result.cited else None)
     chat.log.append(record)
     agent.store.add_message(chat.id, "assistant", final)
+    agent.note_unanswered(chat, text, role, final)
     # The agent mode can continue this chat: its history gets the turn as plain text.
     chat.history += [agent.llm.user(text), agent.llm.assistant_text(final)]
     return {"type": "answer", "text": final, "numcheck": {"checked": record["checked"],

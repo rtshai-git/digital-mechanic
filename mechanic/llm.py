@@ -188,8 +188,12 @@ class OpenAIAdapter(Adapter):
         if extra.get("reasoning_details"):
             assistant["reasoning_details"] = extra["reasoning_details"]
         if m.tool_calls:
+            # Google's own OpenAI-compatible address signs each tool call in
+            # extra_content.google.thought_signature (#21): it goes back unchanged as well.
             assistant["tool_calls"] = [{"id": tc.id, "type": "function",
-                                        "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                                        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                                        **({"extra_content": (tc.model_extra or {})["extra_content"]}
+                                           if (tc.model_extra or {}).get("extra_content") else {})}
                                        for tc in m.tool_calls]
         finish = r.choices[0].finish_reason
         stop = "tools" if calls else {"length": "max_tokens", "content_filter": "refusal"}.get(finish, "end")

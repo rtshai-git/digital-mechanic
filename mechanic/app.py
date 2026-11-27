@@ -463,6 +463,13 @@ def admin_state(request: Request):
             "models": MODELS}
 
 
+@app.get("/admin/unanswered", include_in_schema=False)
+def admin_unanswered(request: Request):
+    """#36: questions the manuals did not answer — for the admin to fix the base or ask the authors."""
+    _require_admin(request)
+    return {"items": store().unanswered()}
+
+
 @app.get("/admin/status", include_in_schema=False)
 async def admin_status(request: Request):
     """#27: every part of the stand — working, or what exactly is wrong."""

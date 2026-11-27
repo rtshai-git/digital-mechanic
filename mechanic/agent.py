@@ -243,6 +243,14 @@ class Agent:
         self.store.add_message(chat.id, "command", note)
         chat.history.append(self.llm.user(note))
 
+    def note_unanswered(self, chat: Chat, question: str, role: str, answer: str) -> None:
+        """#36: a question the manuals did not answer goes to the admin's list (/admin). Only what the
+        mechanic asked himself — a button's command («Объясни подробнее») is not a question."""
+        from .refusal import unanswered
+        if role == "user" and unanswered(answer):
+            self.store.add_unanswered(chat.id, chat.vehicle.vehicle_id, chat.vehicle.engine_model,
+                                      question[:500], answer[:1000])
+
     async def can_go(self, chat: Chat, text: str) -> AsyncIterator[dict]:
         """#34 №5: «Можно ехать?» by code from the verdict (the card's plate), no model. Both turns go
         into the history, so the next question sees what the mechanic was told."""
@@ -311,6 +319,7 @@ class Agent:
                 final = scrub(final, result.unconfirmed, result.cited[0][1] if result.cited else None)
         chat.log.append(record)
         self.store.add_message(chat.id, "assistant", final)
+        self.note_unanswered(chat, text, role, final)
         yield {"type": "answer", "text": final, "numcheck": {"checked": record["checked"],
                                                              "first_pass": record["numcheck"] == "ok"}}
 
