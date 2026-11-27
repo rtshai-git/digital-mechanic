@@ -244,6 +244,16 @@ details.tview.kv > summary { color: var(--ink); }
 .inrow { display: flex; gap: 8px; }
 .inrow textarea { flex: 1; resize: none; scrollbar-width: none; border-radius: 10px; padding: 11px 12px; height: 46px; max-height: 120px; }
 .inrow .btn { padding: 0 18px; }
+/* #23 voice input */
+.mic { flex: none; width: 46px; min-height: 46px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--accent); cursor: pointer; padding: 0; }
+.mic svg { width: 20px; height: 20px; }
+.mic.on { background: var(--accent); color: var(--ai); border-color: var(--accent); animation: micp 1.2s ease-in-out infinite; }
+@keyframes micp { 0%, 100% { box-shadow: 0 0 0 0 rgba(0,229,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(0,229,255,0); } }
+.sfield .mic { border: 0; background: none; width: 40px; min-height: 40px; margin-right: -8px; }
+.sfield .mic.on { background: var(--accent); }
+.vhint { font-size: 13px; color: var(--muted); padding: 0 2px 6px; min-height: 0; }
+.vhint:empty { display: none; }
 
 /* ticket card */
 .ticket { align-self: stretch; background: var(--card); border: 1px solid rgba(0,229,255,.45); border-radius: var(--radius); overflow: hidden; box-shadow: 0 0 24px rgba(0,229,255,.08); }
@@ -433,8 +443,8 @@ async function screenList() {
     `<nav class="menu" id="menu" hidden><a href="#/fleet">Состояние парка<small>для главного механика</small></a>
       <a href="/admin">Настройки стенда<small>для администратора</small></a></nav><main>
     <label class="sfield">${SEARCH_ICON}<input id="q" type="search" placeholder="Найти машину" value="${esc(S.q)}"
-      autocomplete="off" enterkeyhint="search" aria-label="Найти машину: госномер, гаражный номер или модель"></label>
-    <div class="shint">госномер, гаражный номер или модель</div>
+      autocomplete="off" enterkeyhint="search" aria-label="Найти машину: госномер, гаражный номер или модель">${micButton()}</label>
+    <div class="shint" id="shint">госномер, гаражный номер или модель${SR ? " — или скажи голосом" : ""}</div>
     <div id="res"></div></main>`;
   const draw = () => {
     const q = norm(S.q), el = document.getElementById("res");
@@ -455,6 +465,15 @@ async function screenList() {
   q.addEventListener("keydown", e => {   // Enter with one match opens it
     if (e.key !== "Enter") return; const one = document.querySelectorAll("#res [data-v]");
     if (S.q && one.length === 1) one[0].click(); });
+  const mic = document.getElementById("mic");
+  if (mic) mic.addEventListener("click", e => {   // #23: say the plate — one match opens the vehicle, its verdict comes at once
+    e.preventDefault(); const hint = document.getElementById("shint"), base = hint.textContent;
+    hint.textContent = REC ? base : "Слушаю… скажи госномер или гаражный номер.";
+    listen(mic, x => { q.value = x; },
+      x => { q.value = S.q = x.replace(/[.!?]$/, ""); draw(); hint.textContent = base;
+             const one = document.querySelectorAll("#res [data-v]"); if (one.length === 1) one[0].click(); },
+      msg => { hint.textContent = msg || base; });
+  });
   const menu = document.getElementById("menu"), mb = document.getElementById("menub");
   mb.addEventListener("click", () => { menu.hidden = !menu.hidden; mb.setAttribute("aria-expanded", String(!menu.hidden)); });
   document.getElementById("res").addEventListener("click", e => {
@@ -811,6 +830,31 @@ async function waitRunning(c) {
   }
 }
 
+// #23: voice input in the browser (Web Speech API): nothing runs on the server's GPU, which shares
+// the power supply with ollama. No recogniser (some browsers) — no button. The mechanic sees the
+// text before it goes: interim words in the field, then a short pause he can cancel by a tap.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>`;
+const micButton = () => SR ? `<button type="button" class="mic" id="mic" aria-label="Сказать голосом">${MIC}</button>` : "";
+let REC = null;
+function listen(btn, onInterim, onFinal, onEnd) {
+  if (REC) { REC.abort(); return; }
+  const r = REC = new SR(); r.lang = "ru-RU"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let final = "";
+  btn.classList.add("on"); btn.setAttribute("aria-label", "Слушаю — нажми, чтобы остановить");
+  r.onresult = e => {
+    let t = ""; for (const x of e.results) t += x[0].transcript;
+    if (e.results[e.results.length - 1].isFinal) final = t.trim(); else onInterim(t);
+  };
+  r.onerror = e => { crumb("voice error " + e.error);
+    onEnd(e.error === "not-allowed" || e.error === "service-not-allowed" ? "Нет доступа к микрофону — разреши его в браузере."
+      : e.error === "no-speech" ? "Не расслышал. Нажми микрофон и скажи ещё раз." : e.error === "aborted" ? "" : "Голос не распознан, напиши текстом."); };
+  r.onend = () => { REC = null; btn.classList.remove("on"); btn.setAttribute("aria-label", "Сказать голосом");
+    if (final) { crumb("voice " + final.length + " chars"); onFinal(final); } else onEnd(null); };
+  try { r.start(); } catch (err) { REC = null; btn.classList.remove("on"); onEnd("Голос недоступен: " + err.message); }
+}
+// «диагностика», «получи результат», «запусти проверку» — the same as the verdict button.
+const VOICE_DIAG = /^(запусти[а-яё]*\s+)?(диагности[а-яё]*|получ[а-яё]*\s+результат[а-яё]*|результат[а-яё]*\s+проверки|провер(ь|ка|ку)(\s+(машину|двигатель))?)\s*[.!]?$/i;
 async function screenChat(id) {
   let c = S.chat;
   if (!c || c.id !== id) { c = await restoreChat(id); if (!c) return; }
@@ -822,7 +866,8 @@ async function screenChat(id) {
       right: prio ? `<span class="prio ${esc(prio)}">${PRIO[prio]}</span>` : "" }) +
     `<main><div id="vslot"></div><div class="msgs" id="msgs"></div></main>
     <div class="composer"><div class="quick" id="quick"></div>
-      <form class="inrow" id="form"><textarea id="text" rows="1" placeholder="Спроси про машину…" enterkeyhint="send"></textarea>
+      <div class="vhint" id="vhint"></div>
+      <form class="inrow" id="form">${micButton()}<textarea id="text" rows="1" placeholder="Спроси про машину…" enterkeyhint="send"></textarea>
       <button class="btn primary" id="sendb" aria-label="Отправить">▶</button></form></div>`;
   for (const it of c.items) document.getElementById("msgs").append(it.el);
   drawVerdict(); drawQuick(); setBusy(c.busy);
@@ -831,6 +876,23 @@ async function screenChat(id) {
     const cp = e.target.closest("[data-copy]");
     if (cp) copyText(c.verdict.referral, cp); });
   document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); ask(); });
+  const mic = document.getElementById("mic");
+  if (mic) {
+    const t = document.getElementById("text"), hint = document.getElementById("vhint");
+    let timer = null;
+    const cancel = () => { if (timer) { clearTimeout(timer); timer = null; hint.textContent = "Поправь и нажми «Отправить»."; } };
+    t.addEventListener("focus", cancel); t.addEventListener("input", cancel);
+    mic.addEventListener("click", () => {
+      if (c.busy) return; cancel(); hint.textContent = REC ? "" : "Слушаю… говори вопрос или «диагностика».";
+      listen(mic, x => { t.value = x; },
+        x => {
+          if (VOICE_DIAG.test(x)) { hint.textContent = ""; t.value = ""; send({ action: "diagnose" }, "Получить результат"); return; }
+          t.value = x; hint.textContent = "Отправлю через 2 с — нажми на текст, чтобы поправить.";
+          timer = setTimeout(() => { timer = null; hint.textContent = ""; ask(); }, 2000);
+        },
+        msg => { hint.textContent = msg || ""; });
+    });
+  }
   document.getElementById("text").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); ask(); } });
   document.getElementById("quick").addEventListener("click", e => {
