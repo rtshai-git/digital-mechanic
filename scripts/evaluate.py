@@ -121,7 +121,7 @@ def record(q, chat, answer, numcheck, seconds):
     score(r, q, {m.doc_id for m in manuals_for(v.engine_model)})
     flag = lambda x: "-" if x is None else ("✓" if x else "✗")
     print(f"{q['id']} k{q['kind']:<2} {v.engine_model:<13} seen={flag(r['seen_ref'])} cite={flag(r['cite_ref'])} "
-          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} conflict={flag(r.get('conflict_ok'))} foreign={len(r['foreign'])} "
+          f"nums={flag(r['expect_ok'])} refuse={flag(r['refused'])} conflict={flag(r.get('conflict_ok'))} order={flag(r.get('order_ok'))} steps={flag(r.get('steps_ok'))} foreign={len(r['foreign'])} "
           f"numcheck1={flag((numcheck or {}).get('first_pass'))} calls={chat.llm_calls} {seconds} s  {q['q']}")
     return r
 
@@ -199,7 +199,19 @@ def score(r, q, own):
         # kind 11: both sides of a contradiction cited and the contradiction named (organisers 26.11)
         "conflict_ok": (all(any(tuple(x) in cited for x in g) for g in q["conflict"])
                         and bool(_CONFLICT.search(answer))) if q.get("conflict") else None,
+        "steps_ok": _steps_ok(answer) if q.get("steps") else None,
+        # #22: the tightening sequence in words, or the figure named; never figure labels read as an order
+        "order_ok": (all(re.search(x, answer, re.IGNORECASE) for x in q["order"])
+                     and not any(x in answer for x in q.get("forbid", []))) if q.get("order") else None,
     })
+
+
+_STEP = re.compile(r"^\s*(?:\d+[.)]|[-–•])\s+\S", re.MULTILINE)
+
+
+def _steps_ok(answer: str) -> bool:
+    """#22: a procedure as a list of at least 3 steps, with page references (per step or for the list)."""
+    return len(_STEP.findall(answer)) >= 3 and "стр." in answer
 
 
 def cost(usage, model):
@@ -214,7 +226,7 @@ def cost(usage, model):
 
 def summary(results, model, batch=False):
     def share(key, rows=results):
-        vals = [r[key] for r in rows if r[key] is not None]
+        vals = [r.get(key) for r in rows if r.get(key) is not None]
         return f"{sum(vals)}/{len(vals)} = {sum(vals) / len(vals):.0%}" if vals else "—"
     first = [r["numcheck"]["first_pass"] for r in results if r["numcheck"] and r["numcheck"]["checked"]]
     total = defaultdict(int)
@@ -231,6 +243,8 @@ def summary(results, model, batch=False):
         "expected numbers in the answer": share("expect_ok"),
         "honest refusal (kinds 8-9)": share("refused"),
         "contradiction shown with both pages (kind 11)": share("conflict_ok"),
+        "procedure as cited steps (#22)": share("steps_ok"),
+        "procedure order or the figure named (#22)": share("order_ok"),
         "answers citing another engine's manual": f"{sum(1 for r in results if r['foreign'])}/{len(results)}",
         "number check passed first time (answers with numbers)":
             f"{sum(first)}/{len(first)} = {sum(first) / len(first):.0%}" if first else "—",

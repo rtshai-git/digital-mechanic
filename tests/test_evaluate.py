@@ -52,7 +52,7 @@ def test_unknown_designation_kept_as_none():
 def test_question_set_is_well_formed():
     from mechanic.documents import MANUALS
     qs = json.loads((Path(__file__).parent.parent / "eval" / "questions.json").read_text(encoding="utf-8"))["questions"]
-    assert 20 <= len(qs) <= 50
+    assert 20 <= len(qs) <= 60
     assert len({q["id"] for q in qs}) == len(qs)
     for q in qs:
         assert q["ref"] or q.get("refuse"), q["id"]
@@ -65,3 +65,10 @@ def test_norm_reads_from_to_as_a_range():
     assert norm("7-12") in norm("прогиб от 7 до 12 мм")
     assert norm("0,25-0,30") in norm("зазор 0,25 – 0,30 мм")
     assert norm("50") in norm("от 50 до 62 Н·м")
+
+
+def test_steps_need_a_list_with_pages():
+    listed = "1. Снять крышку (РЭ, стр. 20).\n2. Повернуть вал (РЭ, стр. 21).\n3. Проверить щупом."
+    assert ev._steps_ok(listed)
+    assert not ev._steps_ok("Порядок — см. рис. 6 (РЭ, стр. 23).")
+    assert not ev._steps_ok("- шаг\n- шаг\n- шаг")

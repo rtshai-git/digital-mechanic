@@ -1,6 +1,6 @@
 {
- "about": "Control questions over the issued manuals (docs/question-types.md). ref: accepted reference pages (doc_id, PDF page), any of them counts; expect: numbers that must appear in the answer, as on the page; refuse: the answer must say the manuals do not have it, citing no page. conflict: groups of pages that contradict each other — the answer must cite a page of every group and name the contradiction (kind 11).",
- "made": "2026-11-26 (q01-q30), 2026-11-27 (q31-q46, S16); reference pages checked by the text of the index pages",
+ "about": "Control questions over the issued manuals (docs/question-types.md). ref: accepted reference pages (doc_id, PDF page), any of them counts; expect: numbers that must appear in the answer, as on the page; refuse: the answer must say the manuals do not have it, citing no page. conflict: groups of pages that contradict each other — the answer must cite a page of every group and name the contradiction (kind 11). order: regexes that must all match the answer (case-insensitive) — the tightening sequence in words where the text has it, or a pointer to the figure where only the figure has it; forbid: strings that must not appear (bolt numbers OCR read off a figure in layout order, which is not the tightening order). steps: a procedure — the answer gives it as a list of at least 3 steps, with page references (#22).",
+ "made": "2026-11-26 (q01-q30), 2026-11-27 (q31-q46, S16; q47-q55, #22); reference pages checked by the text of the index pages",
  "questions": [
   {
    "id": "q01",
@@ -65,7 +65,8 @@
    ],
    "expect": [
     "7-12"
-   ]
+   ],
+   "steps": true
   },
   {
    "id": "q04",
@@ -608,7 +609,8 @@
    ],
    "expect": [
     "0,1"
-   ]
+   ],
+   "steps": true
   },
   {
    "id": "q34",
@@ -639,7 +641,8 @@
    ],
    "expect": [
     "3-4"
-   ]
+   ],
+   "steps": true
   },
   {
    "id": "q36",
@@ -794,6 +797,292 @@
    "q": "Как выставить угол опережения впрыска на ТНВД?",
    "ref": [],
    "refuse": true
+  },
+  {
+   "id": "q47",
+   "kind": 3,
+   "vehicle": "B418HK98",
+   "q": "В каком порядке затягивать гайки головки цилиндров?",
+   "ref": [
+    [
+     "yamz236-rk",
+     43
+    ],
+    [
+     "yamz236-re",
+     23
+    ]
+   ],
+   "expect": [
+    "39-49",
+    "118-147"
+   ],
+   "order": [
+    "середин",
+    "кра",
+    "крест"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q48",
+   "kind": 3,
+   "vehicle": "O727CA198",
+   "q": "Порядок затяжки болтов головки блока?",
+   "ref": [
+    [
+     "yamz536-re",
+     271
+    ],
+    [
+     "yamz536-rk",
+     390
+    ],
+    [
+     "yamz536-rk",
+     391
+    ]
+   ],
+   "expect": [
+    "100",
+    "180",
+    "90"
+   ],
+   "order": [
+    "рис"
+   ],
+   "forbid": [
+    "25 21 17",
+    "12 8 4 1",
+    "25, 21, 17",
+    "1, 2, 3, 4, 5, 6"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q49",
+   "kind": 3,
+   "vehicle": "Y815BM178",
+   "q": "В какой последовательности тянуть болты головки блока?",
+   "ref": [
+    [
+     "zmz409-re",
+     180
+    ],
+    [
+     "zmz409-re",
+     181
+    ]
+   ],
+   "expect": [
+    "50"
+   ],
+   "order": [
+    "рис"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q50",
+   "kind": 3,
+   "vehicle": "O727CA198",
+   "q": "Ставлю головку после ремонта — в какой очередности заворачивать болты головки, по руководству по ремонту?",
+   "ref": [
+    [
+     "yamz536-rk",
+     390
+    ],
+    [
+     "yamz536-rk",
+     391
+    ],
+    [
+     "yamz536-re",
+     271
+    ]
+   ],
+   "expect": [
+    "100",
+    "180",
+    "90"
+   ],
+   "order": [
+    "рис"
+   ],
+   "forbid": [
+    "25 21 17",
+    "12 8 4 1",
+    "25, 21, 17",
+    "1, 2, 3, 4, 5, 6",
+    "13 11 7 3"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q51",
+   "kind": 3,
+   "vehicle": "O819CY198",
+   "q": "Как отрегулировать зазоры клапанов?",
+   "ref": [
+    [
+     "zmz5234-rr",
+     20
+    ],
+    [
+     "zmz5234-rr",
+     21
+    ]
+   ],
+   "expect": [
+    "0,20-0,30"
+   ],
+   "order": [
+    "1-5-4-2-6-3-7-8"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q52",
+   "kind": 3,
+   "vehicle": "O727CA198",
+   "q": "Как отрегулировать тепловые зазоры клапанов?",
+   "ref": [
+    [
+     "yamz536-re",
+     173
+    ],
+    [
+     "yamz536-re",
+     174
+    ],
+    [
+     "yamz536-re",
+     175
+    ],
+    [
+     "yamz536-re",
+     176
+    ],
+    [
+     "yamz536-rk",
+     411
+    ],
+    [
+     "yamz536-rk",
+     416
+    ],
+    [
+     "yamz536-rk",
+     417
+    ]
+   ],
+   "expect": [
+    "120"
+   ],
+   "order": [
+    "5,\\s*3,\\s*6,\\s*2|5-3-6-2"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q53",
+   "kind": 3,
+   "vehicle": "O727CA198",
+   "q": "Как поменять фильтры тонкой очистки топлива?",
+   "ref": [
+    [
+     "yamz536-re",
+     169
+    ]
+   ],
+   "expect": [
+    "1/2-3/4"
+   ],
+   "order": [
+    "прокача"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q54",
+   "kind": 3,
+   "vehicle": "Y815BM178",
+   "q": "Как зарядить и поставить гидронатяжитель цепи?",
+   "ref": [
+    [
+     "zmz409-re",
+     146
+    ],
+    [
+     "zmz409-re",
+     147
+    ]
+   ],
+   "expect": [
+    "39,5"
+   ],
+   "order": [
+    "после затяжки|затянув болт"
+   ],
+   "steps": true
+  },
+  {
+   "id": "q55",
+   "kind": 11,
+   "vehicle": "B418HK98",
+   "q": "Каким моментом окончательно тянуть гайки головки цилиндров?",
+   "ref": [
+    [
+     "yamz236-re",
+     23
+    ],
+    [
+     "yamz236-re",
+     68
+    ],
+    [
+     "yamz236-rk",
+     286
+    ],
+    [
+     "yamz236-rk",
+     43
+    ],
+    [
+     "yamz236-rk",
+     275
+    ]
+   ],
+   "expect": [
+    "240-260",
+    "216-235"
+   ],
+   "conflict": [
+    [
+     [
+      "yamz236-re",
+      23
+     ],
+     [
+      "yamz236-re",
+      68
+     ],
+     [
+      "yamz236-rk",
+      286
+     ]
+    ],
+    [
+     [
+      "yamz236-rk",
+      43
+     ],
+     [
+      "yamz236-rk",
+      275
+     ]
+    ]
+   ]
   }
  ]
 }
