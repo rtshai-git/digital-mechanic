@@ -151,4 +151,4 @@ Claude Opus 5.5 — на выбор в `/admin`. Распознаватель н
 **Сторонние:** FastAPI, Uvicorn, Pydantic (MIT, BSD-3), httpx, NumPy, PyTorch, snowballstemmer
 (BSD-3), PyMuPDF (**AGPL-3.0**, раскрыт), Tesseract, sentence-transformers, SDK openai
 (Apache-2.0), multilingual-e5-base и SDK anthropic (MIT). API: Anthropic, Google, OpenRouter.
-Полный список — `docs/components.md`. Код написан с Claude Code (средство разработки).
+Список — `docs/components.md`. Код написан с Claude Code (средство разработки).
