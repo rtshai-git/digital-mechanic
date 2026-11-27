@@ -220,8 +220,10 @@ def template(agent: "Agent", chat: "Chat") -> dict:
         ops.append(f"{operation(page, title)} — по {MANUALS[p['doc']].manual}, стр. {p['page']}")
         refs.append({"doc": p["doc"], "page": p["page"]})
         chat.seen.add((p["doc"], p["page"]))
-    # "why" already names the code and its title: «F01 «Клапанный механизм» — серьёзная …; оценка …».
-    conclusion = f"По акустической проверке {chat.session_id}: {why}" if why else title
+    # "why" names the code and the class: «F01 «Клапанный механизм» — серьёзная … (класс B); оценка …».
+    # The ticket text is for people: words only, the code and the check are fields of the ticket (#25).
+    why = re.sub(r"\s*\(класс [ABC]\)", "", re.sub(r"\bF\d+\s+«([^»]+)»", r"\1", why))
+    conclusion = f"По акустической проверке: {why[:1].lower() + why[1:]}" if why else title
     return {"conclusion": conclusion, "operations": ops, "spare_parts": [],
             "references": refs}
 

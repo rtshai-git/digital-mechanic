@@ -181,3 +181,14 @@ def test_model_with_its_own_key_and_address(monkeypatch):
     a = appmod._adapter("openai", "deepseek/deepseek-v4.1-flash-1017")
     assert a.client.api_key == "or-key" and str(a.client.base_url).startswith("https://openrouter.ai/api/v1")
     appmod._adapters.clear()
+
+
+def test_favicon_is_open(tmp_path, monkeypatch):
+    """The icon is served without the stand login: browsers fetch it without credentials."""
+    from fastapi.testclient import TestClient
+    from mechanic.app import StandAuth, app
+    for m in app.user_middleware:
+        if m.cls is StandAuth:
+            assert "/favicon.ico" in StandAuth.OPEN
+    r = TestClient(app).get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")

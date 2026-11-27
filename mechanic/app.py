@@ -36,7 +36,7 @@ class StandAuth:
     Pure ASGI, so the event streams of the chat pass through untouched. The browser asks for
     the login itself and resends it with every request of the page, phones included."""
 
-    OPEN = ("/health",)
+    OPEN = ("/health", "/favicon.ico", "/favicon.svg")   # browsers fetch the icon without the login
 
     def __init__(self, app, user: str, password: str, enabled: bool):
         self.app, self.enabled = app, enabled
@@ -92,6 +92,18 @@ def _manuals_status() -> dict:
     missing = [m.filename for m in MANUALS.values() if not manual_path(settings.manuals_dir, m.doc_id).is_file()]
     return {"status": "ok" if not missing else "incomplete", "present": len(MANUALS) - len(missing),
             "missing": missing}
+
+
+# Own mark (the page's logo: a pulse line inside a ring), not the customer's.
+FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#00e5ff"/>'
+           '<g fill="none" stroke="#001014" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+           '<circle cx="16" cy="16" r="10.5"/><path d="M9.5 16h3l1.8-4.2 3 8.4 1.8-4.2h3.4"/></g></svg>')
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/favicon.svg", include_in_schema=False)
+def favicon():
+    return Response(FAVICON, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/health")
