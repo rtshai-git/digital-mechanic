@@ -263,7 +263,7 @@ class ChatOpen(BaseModel):
 
 class ChatMessage(BaseModel):
     message: str | None = None
-    action: str | None = None      # "diagnose" — «Получить результат диагностики» (code, R-19); "explain" — «Объяснить подробнее»
+    action: str | None = None      # "diagnose" — «Получить результат диагностики» (code, R-19); "explain" — «Объяснить подробнее»; "can_go" — «Можно ехать?» by code
 
 
 class DraftConfirm(BaseModel):
@@ -331,6 +331,9 @@ async def chat_message(chat_id: str, body: ChatMessage):
     if body.action == "diagnose":
         # R-19: the card by code, no model; the model comes with «Объяснить подробнее», a question or a ticket
         return _detached(chat, agent().show_verdict(chat))
+    if body.action == "can_go":
+        # #34 №5: the card's decision in words, at once, no model
+        return _detached(chat, agent().can_go(chat, (body.message or "Можно ехать?").strip()[:200]))
     if body.action == "explain":
         text = f"Получи результат проверки {chat.session_id} и объясни его подробнее."
     elif body.message and body.message.strip():

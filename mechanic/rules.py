@@ -275,3 +275,27 @@ def _referral(v: Verdict) -> str:
                  + ", поэтому заявка с работами по руководству не оформлена.")
     lines.append("Прошу провести дефектовку узла и установить источник звука.")
     return "\n".join(lines)
+
+
+def can_go(v: Verdict) -> str:
+    """#34 №5: «Можно ехать?» answered at once from the verdict, no model — the same decision as
+    the card's plate (in the mechanic's words, no codes)."""
+    title = (v.anomaly_title or "").strip().lower()
+    if v.branch == "anomaly":
+        if v.stop_pages:
+            return ("Нет, в рейс не выпускай и двигатель не запускай до устранения: руководство велит "
+                    f"остановить двигатель{f' ({title})' if title else ''}. Поставь машину на дефектовку.")
+        if v.priority == "high":
+            return (f"Нет, в рейс не выпускай: {('похоже на ' + title) if title else 'неисправность'} — "
+                    "высокий приоритет. Сначала дефектовка, потом решение о выпуске.")
+        rest = ("до ближайшего ТО — под наблюдением, на ТО — дефектовка узла" if v.priority == "medium"
+                else "узел проверь на следующей проверке")
+        return (f"Да, в рейс можно: {('похоже на ' + title) if title else 'отклонение'} — "
+                f"{'средний' if v.priority == 'medium' else 'низкий'} приоритет, выезду не мешает; {rest}.")
+    if v.branch == "normal":
+        return ("Да, можно: проверка в норме." +
+                (" Но повтори проверку раньше обычного срока." if v.recheck_early else ""))
+    if v.branch == "mismatch":
+        return ("По этой проверке решения нет: модель назвала неисправность, которой у этого двигателя "
+                "не бывает. Повтори проверку; если посторонний звук останется — на дефектовку.")
+    return "По этой проверке решения нет: запись не удалась. Повтори запись на посту и смотри новый результат."

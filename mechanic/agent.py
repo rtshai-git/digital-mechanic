@@ -240,6 +240,22 @@ class Agent:
         self.store.add_message(chat.id, "command", note)
         chat.history.append(self.llm.user(note))
 
+    async def can_go(self, chat: Chat, text: str) -> AsyncIterator[dict]:
+        """#34 №5: «Можно ехать?» by code from the verdict (the card's plate), no model. Both turns go
+        into the history, so the next question sees what the mechanic was told."""
+        from .rules import can_go
+        if chat.verdict is None:
+            async for ev in self.show_verdict(chat):
+                yield ev
+        chat.user_turns += 1
+        self.store.add_message(chat.id, "user", text)
+        answer = can_go(chat.verdict) if chat.verdict else "Результат проверки не получен — повтори позже."
+        answer += "\n\nЭто решение правил по результату проверки, без модели. Почему и что проверить — «Объясни подробнее»."
+        self.store.add_message(chat.id, "assistant", answer)
+        chat.history += [self.llm.user(text), self.llm.assistant_text(answer)]
+        chat.log.append({"t": time.time(), "tool": "can_go", "by": "code"})
+        yield {"type": "answer", "text": answer, "numcheck": {"checked": 0, "first_pass": True}}
+
     # -- the loop --------------------------------------------------------------------------
 
     async def send(self, chat: Chat, text: str, role: str = "user") -> AsyncIterator[dict]:

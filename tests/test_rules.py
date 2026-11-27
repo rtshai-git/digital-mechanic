@@ -135,3 +135,17 @@ def test_words_do_not_confirm_a_draft_on_a_noisy_record(fleet):
         chat = SimpleNamespace(verdict=verdict(fleet, vid, sid), drafts={"D1": d}, user_turns=1, id="c")
         Agent._maybe_confirm_by_words(me, chat, "да, отправляй")
         assert d.confirmed is confirmed, sid
+
+
+def test_can_go_matches_the_card():
+    """#34 №5: «Можно ехать?» by code — the same decision as the card's plate."""
+    from mechanic.rules import Verdict, can_go
+    base = dict(vehicle_id="X", session_id="S-1", engine_model="ЯМЗ-536")
+    hi = Verdict(**base, branch="anomaly", priority="high", anomaly_title="Перегрев")
+    assert can_go(hi).startswith("Нет, в рейс не выпускай")
+    stop = Verdict(**base, branch="anomaly", priority="high", stop_pages=[{"doc": "d", "page": 1}])
+    assert "двигатель не запускай" in can_go(stop)
+    assert can_go(Verdict(**base, branch="anomaly", priority="medium")).startswith("Да, в рейс можно")
+    assert can_go(Verdict(**base, branch="normal")) == "Да, можно: проверка в норме."
+    assert "Повтори запись" in can_go(Verdict(**base, branch="check_failed"))
+    assert not any(c in can_go(hi) for c in ("F0", "S-", "high"))

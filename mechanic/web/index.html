@@ -131,7 +131,7 @@ details.fold[open] { padding-bottom: 12px; }
 .bt i.attention { background: var(--warn-c); } .bt i.normal { background: var(--ok-c); }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--line-hi); vertical-align: -1px; margin-left: 6px; }
 .key.u, .key.quarantine { background: var(--danger); } .key.attention { background: var(--warn-c); } .key.normal { background: var(--ok-c); }
-.frow .rank { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.frow .rank, .qrow .rank { width: 22px; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .frow .why { margin-top: 3px; font-size: 14px; } .frow .tk { color: var(--accent); }
 .row:first-child { border-top: 0; }
 .row:hover { background: var(--bg-3); }
@@ -437,8 +437,15 @@ function render(text) {
 
 // The diagnosis answer: a short verdict, then "---" and the details, folded (#15, item 2).
 const SPLIT = /\n[ \t]*-{3,}[ \t]*(?:\n|$)/;
+// #34 №9: «Как проверить?» — the first steps without starting the engine, the rest folded.
+const FURTHER = /\n[ \t]*\**Дальше, если причина не найдена:?\**:?[ \t]*(?:\n|$)/i;
 function renderAnswer(text) {
-  const t = String(text || ""), m = t.match(SPLIT);
+  const t = String(text || ""), f = t.match(FURTHER);
+  if (f) {
+    const rest = t.slice(f.index + f[0].length).trim();
+    return renderAnswer(t.slice(0, f.index)) + (rest ? `<details class="more-ans"><summary>Дальше, если причина не найдена</summary>${render(rest)}</details>` : "");
+  }
+  const m = t.match(SPLIT);
   if (!m) return render(t);
   const rest = t.slice(m.index + m[0].length).trim();
   return render(t.slice(0, m.index)) + (rest ? `<details class="more-ans"><summary>Подробнее</summary>${render(rest)}</details>` : "");
@@ -524,7 +531,7 @@ function fleetVehicles(o) {
       <b>${o.counts[g]}</b><span>${esc(GROUP[g][0])}</span></button>`;
   const rows = fleetRows(o);
   const list = rows.length ? rows.map((r, i) => `<div class="row frow" data-v="${esc(r.vehicle_id)}">
-      <div class="rank">${S.fleetSort === "urgency" && r.group !== "normal" ? i + 1 : ""}</div>
+      <div class="rank">${r.group !== "normal" ? fleetRank(o, r.vehicle_id) : ""}</div>
       <div class="main"><b>${esc(vname(r))} · ${esc(r.vehicle_id)}</b>
         <small>${esc(r.engine_model)} · гаражный ${esc(r.garage_no || "—")} · проверка ${d(r.last_checked_at)}</small>
         <div class="why">${esc(cap(r.reason))}${r.ticket_id ? ` · <button class="tk" data-t="${esc(r.ticket_id)}">заявка ${esc(r.ticket_id)} ›</button>` : ""}</div></div>
@@ -539,21 +546,35 @@ function fleetVehicles(o) {
       `<button class="chip ${S.fleetSort === k ? "on" : ""}" data-sort="${k}">${t}</button>`).join("")}</div>
     <div class="list" id="flist">${list}</div>`;
 }
+// #34 №7: a vehicle's number is its place in the fleet's urgency order (server), the same on
+// «Машины» and in «Ремзона»; the shop's queue goes in that order inside each priority.
+const fleetRank = (o, vid) => o.vehicles.findIndex(r => r.vehicle_id === vid) + 1;
 function fleetQueue(o) {
   const n = Object.values(o.queue).reduce((a, x) => a + x.length, 0);
+  // #34 №2: urgent vehicles whose latest check has no ticket — the chief's first job
+  const orphan = o.vehicles.filter(r => r.group === "quarantine" && !r.ticket_id);
+  const none = `<div class="section"><h3>Срочно, заявки нет · ${orphan.length}</h3>${orphan.length ? `<div class="kv" style="margin-bottom:6px">Машины «Срочно» без заявки по последней проверке — в ремзону они ещё не переданы.</div>` + orphan.map(r =>
+      `<div class="sess qrow" data-v="${esc(r.vehicle_id)}"><span class="rank">${fleetRank(o, r.vehicle_id)}</span>
+        <div><b>${esc(vname(r))} · ${esc(r.vehicle_id)}</b> <small>гаражный ${esc(r.garage_no || "—")}</small><br>
+        <small>${esc(cap(r.reason))} · проверка ${d(r.last_checked_at)}</small></div></div>`).slice(0, 5).join("")
+      + (orphan.length > 5 ? `<details class="fold"><summary>ещё ${orphan.length - 5}</summary>${orphan.slice(5).map(r =>
+      `<div class="sess qrow" data-v="${esc(r.vehicle_id)}"><span class="rank">${fleetRank(o, r.vehicle_id)}</span>
+        <div><b>${esc(vname(r))} · ${esc(r.vehicle_id)}</b><br><small>${esc(cap(r.reason))}</small></div></div>`).join("")}</details>` : "")
+    : `<div class="kv">По всем срочным машинам заявки есть</div>`}</div>`;
   const block = u => {
-    const ts = o.queue[u];
+    const ts = [...o.queue[u]].sort((a, b) => fleetRank(o, a.vehicle_id) - fleetRank(o, b.vehicle_id));
     return `<div class="section"><h3>${esc(o.queue_titles[u])} · ${ts.length}</h3>${ts.length ? ts.map(t =>
-      `<div class="sess qrow" data-v="${esc(t.vehicle_id)}" data-t="${esc(t.ticket_id)}"><span class="prio ${u}">${esc(t.ticket_id)}</span>
+      `<div class="sess qrow" data-v="${esc(t.vehicle_id)}" data-t="${esc(t.ticket_id)}"><span class="rank">${fleetRank(o, t.vehicle_id) || ""}</span><span class="prio ${u}">${esc(t.ticket_id)}</span>
         <div><b>${esc(t.model || "")} · ${esc(t.vehicle_id)}</b> <small>гаражный ${esc(t.garage_no || "—")}</small><br>
         <small>${dt(t.created_at)} · ${t.operations} ${t.operations === 1 ? "работа" : t.operations < 5 ? "работы" : "работ"} · ${esc(t.status)}</small></div></div>`).join("")
       : `<div class="kv">Заявок нет</div>`}</div>`;
   };
   const parts = o.parts.length ? `<ol class="parts">${o.parts.map(p => `<li><span>${esc(p.part)}</span>
       <b title="${esc(p.tickets.join(", "))}">× ${p.count}</b></li>`).join("")}</ol>` : `<div class="kv">В заявках запчастей нет</div>`;
-  return `<div class="fhint">Очередь ремзоны — заявки, переданные в ТОиР, по сроку. Нормо-часов и численности
-      ремонтников в данных нет, поэтому загрузка — числом заявок и работ. Всего заявок: ${n}.</div>
-    ${["high", "medium", "low"].map(block).join("")}
+  return `<div class="fhint">Очередь ремзоны — заявки, переданные в ТОиР, по сроку; внутри срока — в том же порядке
+      срочности, что на «Машинах» (номер слева тот же). Нормо-часов и численности ремонтников в данных нет, поэтому
+      загрузка — числом заявок и работ. Всего заявок: ${n}.</div>
+    ${none}${["high", "medium", "low"].map(block).join("")}
     <div class="section"><h3>Запчасти по заявкам</h3><div class="kv" style="margin-bottom:6px">Сумма строк «Запчасти» всех заявок; одна строка — один раз на заявку.</div>${parts}</div>`;
 }
 function fleetStats(o) {
@@ -694,7 +715,7 @@ async function screenVehicle(id) {
     if (k === "order") toChat(c, { message: ORDER }, ORDER);
     else if (k === "explain") toChat(c, { action: "explain" }, "Объясни подробнее");
     else if (k === "own") toChat(c, null);
-    else toChat(c, { message: a.dataset.t }, a.dataset.t);
+    else toChat(c, qBody(a.dataset.t), a.dataset.t);
   });
 }
 
@@ -775,8 +796,12 @@ function verdictCard(v, open) {
   if (branch === "anomaly") {
     // #25: the word of the vehicle's state, then what is wrong — «Срочно: клапанный механизм»
     const word = v.priority === "high" ? "Срочно" : "Внимание";
-    head = v.trust === "unknown" ? `${word}: тип не установлен` : `${word}: ${esc(title.toLowerCase())}`;
-    sub = v.trust === "unknown" ? `Уверенность ниже ${num(TICKET_FROM)}${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}` : "";
+    // #34 №1: only a confident type is stated; a probable one is a hypothesis to check, with what was heard
+    head = v.trust === "unknown" ? `${word}: тип не установлен`
+      : v.trust === "probable" ? `${word}: похоже на ${esc(title.toLowerCase())} — проверить`
+      : `${word}: ${esc(title.toLowerCase())}`;
+    sub = v.trust === "unknown" ? `Уверенность ниже ${num(TICKET_FROM)}${title ? `, похоже: ${esc(title.toLowerCase())}` : ""}`
+      : v.trust === "probable" ? `Запись это не подтверждает точно${v.symptoms ? ` · слышно: ${esc(v.symptoms.toLowerCase())}` : ""}` : "";
     if (v.signal_quality === "warning") sub = (sub ? sub + " · " : "") + "запись с помехами";
     const conf = { confident: "высокая", probable: "средняя", unknown: "низкая" }[v.trust] || "—";
     const diff = (v.anomaly_score ?? 0) >= 0.70 ? "сильное" : "умеренное";
@@ -801,7 +826,7 @@ function verdictCard(v, open) {
   const stop = (v.stop_pages || []).length;
   const trip = branch === "anomaly" && (v.priority === "high" || stop)
       ? `<div class="trip no">В рейс нельзя<small>${stop ? "двигатель не запускать до устранения" : "сначала дефектовка"}</small></div>`
-    : branch === "anomaly" ? `<div class="trip yes">Можно в рейс<small>узел — на дефектовку в плановом порядке</small></div>`
+    : branch === "anomaly" ? `<div class="trip yes">Можно в рейс<small>${v.priority === "medium" ? "до ближайшего ТО — под наблюдением, на ТО — дефектовка" : "узел — проверить на следующей проверке"}</small></div>`
     : branch === "normal" ? `<div class="trip yes">Можно в рейс${v.recheck_early ? "<small>и повтори проверку раньше срока</small>" : ""}</div>`
     : `<div class="trip wait">Решения нет<small>${branch === "mismatch" ? "повтори проверку" : "повтори запись"}</small></div>`;
   return `<div class="verdict ${esc(branch)} ${open ? "open" : ""}" id="verdict">${trip}
@@ -935,7 +960,7 @@ async function screenChat(id) {
   document.getElementById("quick").addEventListener("click", e => {
     const a = e.target.closest("[data-qa]"); if (a && !c.busy) { draftAction(a.dataset.qa); return; }
     const x = e.target.closest("[data-x]"); if (x && !c.busy) { send({ action: x.dataset.x }, "Объясни подробнее"); return; }
-    const b = e.target.closest("[data-q]"); if (b && !c.busy) send({ message: b.dataset.q }, b.dataset.q); });
+    const b = e.target.closest("[data-q]"); if (b && !c.busy) send(qBody(b.dataset.q), b.dataset.q); });
   const pend = S.pending; S.pending = null;
   if (pend?.body) { send(pend.body, pend.shown); return; }
   if (pend?.focus) document.getElementById("text").focus();
@@ -988,10 +1013,13 @@ function drawQuick() {
 const ORDER = "Оформи заявку на дефектовку";
 function asks(v) {
   if (!v) return [];
-  return { anomaly: ["Как проверить?", "Можно ехать?", ...(v.ticket_allowed ? [] : ["Почему без заявки?"])],
-           check_failed: ["Почему без диагноза?"], unusable: ["Почему без диагноза?"],
-           normal: ["Когда следующая проверка?"], mismatch: ["Почему это ошибка модели?", "Что делать?"] }[v.branch] || [];
+  return { anomaly: ["Как проверить?", GO, ...(v.ticket_allowed ? [] : ["Почему без заявки?"])],
+           check_failed: [GO, "Почему без диагноза?"], unusable: [GO, "Почему без диагноза?"],
+           normal: [GO, "Когда следующая проверка?"], mismatch: [GO, "Почему это ошибка модели?"] }[v.branch] || [];
 }
+// #34 №5: «Можно ехать?» is answered by code from the verdict at once, no model
+const GO = "Можно ехать?";
+const qBody = t => t === GO ? { action: "can_go", message: t } : { message: t };
 const hasTicket = c => (c.vehicle?.tickets || []).some(t => t.session_id === c.session_id);
 function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
 function setBusy(b) {
