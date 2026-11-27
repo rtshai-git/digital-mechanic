@@ -75,3 +75,28 @@ INSERT INTO chats VALUES ('C-0001', 'B418HK98', 'S-0009', '2026-11-26T10:00:00+0
     s.set_verdict("C-0001", {"branch": "normal"})
     assert s.chat("C-0001")["verdict"] == {"branch": "normal"}
     Store(db)                                         # second open: no duplicate ALTER
+
+
+@needs_data
+def test_typed_show_result_is_kept_and_answered(tmp_path):
+    # #43: «покажи результат» typed and routed to diagnose: the words stay, an answer comes, turns match a restart
+    import asyncio
+    fleet = Fleet(VEHICLES)
+    db = tmp_path / "s.sqlite"
+    a = agent(db, fleet)
+    chat = a.open_chat("B418HK98", "S-0009")
+    v = fleet.get("B418HK98")
+
+    async def diag(c):
+        c.verdict = evaluate(v.session("S-0009"), v.engine_model, v.history_until("S-0009"))
+        return "{}", False, [{"type": "verdict", "verdict": c.verdict.as_dict()}]
+    a._t_diagnose = diag
+
+    async def run():
+        return [e async for e in a.show_verdict(chat, asked="покажи результат")]
+    evs = asyncio.run(run())
+    assert [e["type"] for e in evs] == ["status", "verdict", "answer"]
+    assert [m["role"] for m in a.store.messages(chat.id)] == ["user", "command", "assistant"]
+    assert a.store.messages(chat.id)[0]["text"] == "покажи результат"
+    r = agent(db, fleet).get_chat(chat.id)
+    assert r.user_turns == chat.user_turns == 2

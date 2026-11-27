@@ -231,13 +231,18 @@ class Agent:
 
     # -- the button «Получить результат диагностики» (R-19) -------------------------------
 
-    async def show_verdict(self, chat: Chat) -> AsyncIterator[dict]:
+    async def show_verdict(self, chat: Chat, asked: str | None = None) -> AsyncIterator[dict]:
         """Code calls the same tool `diagnose` (Mock ML -> rules) and shows the card at once; no model.
 
         The call and its result go into the model's history as what the code did, so the next
         question, «Объяснить подробнее» or a ticket see it without calling diagnose again. The
         same in both modes: the modes differ in answers and tickets, not in the first screen.
         """
+        if asked:
+            # #43: typed «покажи результат» (intent router): the words stay in the chat and the history
+            chat.user_turns += 1
+            self.store.add_message(chat.id, "user", asked)
+            chat.history.append(self.llm.user(asked))
         chat.user_turns += 1
         yield {"type": "status", "text": "запрашиваю результат проверки…"}
         t0 = time.time()
@@ -252,6 +257,13 @@ class Agent:
         # stored as a button press: not shown on restore, but rebuilt into the model's history (#11)
         self.store.add_message(chat.id, "command", note)
         chat.history.append(self.llm.user(note))
+        if asked:
+            answer = ("Результат проверки — на карточке выше." if not err else
+                      "Результат проверки сейчас не получить — повтори чуть позже.")
+            answer += " Почему и что проверить — «Объясни подробнее»."
+            self.store.add_message(chat.id, "assistant", answer)
+            chat.history.append(self.llm.assistant_text(answer))
+            yield {"type": "answer", "text": answer, "numcheck": {"checked": 0, "first_pass": True}}
 
     def note_unanswered(self, chat: Chat, question: str, role: str, answer: str) -> None:
         """#36: a question the manuals did not answer goes to the admin's list (/admin). Only what the

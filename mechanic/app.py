@@ -268,6 +268,7 @@ class ChatOpen(BaseModel):
 
 class ChatMessage(BaseModel):
     message: str | None = None
+    button: bool = False           # a quick chip, not typed words: no intent router (m1)
     action: str | None = None      # "diagnose" — «Получить результат диагностики» (code, R-19); "explain" — «Объяснить подробнее»; "can_go" — «Можно ехать?» by code
 
 
@@ -343,6 +344,10 @@ async def chat_message(chat_id: str, body: ChatMessage):
         text = f"Получи результат проверки {chat.session_id} и объясни его подробнее."
     elif body.message and body.message.strip():
         text = body.message.strip()[:2000]
+        if chat.running:   # m1: before the router, so a busy chat does not wait for Gemini first
+            raise HTTPException(409, "агент ещё отвечает на предыдущее сообщение")
+        if body.button:    # a chip's text is known: the router has nothing to recognise
+            return _detached(chat, agent().send(chat, text, "user"))
         # owner 27.11: a typed or spoken «можно ехать?» / «покажи результат» gets the code answer
         # at once (Gemini Decision 1 picks the intent); anything else or any doubt — the model
         from .intent import classify
@@ -350,7 +355,7 @@ async def chat_message(chat_id: str, body: ChatMessage):
         if intent == "can_go":
             return _detached(chat, agent().can_go(chat, text))
         if intent == "diagnose":
-            return _detached(chat, agent().show_verdict(chat))
+            return _detached(chat, agent().show_verdict(chat, asked=text))
     else:
         raise HTTPException(422, "нужно сообщение или action")
     return _detached(chat, agent().send(chat, text, "command" if body.action else "user"))

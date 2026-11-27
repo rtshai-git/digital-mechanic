@@ -31,7 +31,7 @@ CRITERIA = {
 }
 
 
-async def classify(text: str, timeout: float = 3.0) -> tuple[str | None, float]:
+async def classify(text: str, timeout: float = 1.5) -> tuple[str | None, float]:
     """(intent, confidence) or (None, 0) when the router is off, unsure of itself or failed."""
     key = os.environ.get(KEY_ENV, "").strip()
     if not key or os.environ.get("INTENT_ROUTER", "1") == "0" or not text or len(text) > MAX_LEN:

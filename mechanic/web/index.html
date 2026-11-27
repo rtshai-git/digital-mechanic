@@ -868,11 +868,17 @@ async function restoreChat(id) {
   const c = S.chat = { id: t.chat_id, vehicle: S.vehicle, session_id: t.session_id, verdict: t.verdict, busy: false,
                        items: [], drafts: {}, open: false };
   const pending = [...t.drafts].sort((a, b) => a.shown_at - b.shown_at);
+  // #39/#42: the first answer after a ticket was sent, if it only names it, is the green card's echo
+  const echoes = new Set();
+  for (const d of t.drafts) if (d.ticket?.ticket_id) {
+    const m = t.messages.find(m => m.role === "assistant" && m.created_at >= d.ticket.created_at);
+    if (m && sentEcho(m.text, d.ticket.ticket_id)) echoes.add(m);
+  }
   let turn = 0;
   const place = upto => { while (pending.length && pending[0].shown_at <= upto) {
     const d = pending.shift(), st = ticketCard(d.draft); c.drafts[d.draft.draft_id] = st; if (d.ticket) st.markSent(d.ticket); } };
   for (const m of t.messages) {
-    if (m.role === "assistant") { if (sentEcho(m.text)) continue; push(h(`<div class="msg agent">${renderAnswer(m.text)}</div>`), "agent"); continue; }
+    if (m.role === "assistant") { if (echoes.has(m)) continue; push(h(`<div class="msg agent">${renderAnswer(m.text)}</div>`), "agent"); continue; }
     place(turn); turn++;   // a draft shown in turn N goes after that turn's answer
     if (m.role === "user") push(h(`<div class="msg user">${esc(m.text)}</div>`), "user");
   }
@@ -974,7 +980,7 @@ function asks(v) {
 }
 // #34 №5: «Можно ехать?» is answered by code from the verdict at once, no model
 const GO = "Можно ехать?";
-const qBody = t => t === GO ? { action: "can_go", message: t } : { message: t };
+const qBody = t => t === GO ? { action: "can_go", message: t } : { message: t, button: true };   // m1: chips skip the intent router
 const hasTicket = c => (c.vehicle?.tickets || []).some(t => t.session_id === c.session_id);
 function scrollDown() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
 function setBusy(b) {
@@ -1033,7 +1039,9 @@ function onEvent(ev) {
       if (location.hash === "#/chat/" + c.id) screenChat(c.id);
       if (c.diagnosing) showVerdict(); break;
     case "answer": {
-      clearStatus(); if (sentEcho(ev.text)) break;
+      clearStatus();
+      // #39/#42: only the answer right after this turn's «ticket» event repeats the green card
+      const echo = c.justSent && sentEcho(ev.text, c.justSent); c.justSent = null; if (echo) break;
       const el = h(`<div class="msg agent">${renderAnswer(ev.text)}</div>`);
       if (c.turnDraft && !c.turnDraft.sent && !c.turnDraft.cancelled) {
         // the card with "Отменить / Отправить" stays the last thing on the screen (#15, item 4)
@@ -1044,14 +1052,14 @@ function onEvent(ev) {
       break;
     }
     case "draft": clearStatus(); c.drafts = c.drafts || {}; c.turnDraft = c.drafts[ev.draft.draft_id] = ticketCard(ev.draft); drawQuick(); break;
-    case "ticket": clearStatus(); markSent(ev.ticket); drawQuick(); break;
+    case "ticket": clearStatus(); markSent(ev.ticket); c.justSent = ev.ticket.ticket_id; drawQuick(); break;
     case "error": clearStatus(); push(h(`<div class="err">${esc(ev.text)}</div>`), "err"); break;
   }
 }
 async function send(body, shown) {
   const c = S.chat; if (c.busy) return;
   if (shown) push(h(`<div class="msg user">${esc(shown)}</div>`), "user");
-  c.turnDraft = null; c.diagnosing = body.action === "diagnose";
+  c.turnDraft = null; c.justSent = null; c.diagnosing = body.action === "diagnose";
   setBusy(true); showStatus(body.action === "diagnose" ? "запрашиваю результат проверки…" : "агент думает…");
   try { await stream(`/chats/${c.id}/messages`, body, onEvent); }
   catch (e) { clearStatus(); push(h(`<div class="err">${esc(e.message)}</div>`), "err"); }
@@ -1124,9 +1132,8 @@ function ticketCard(dr) {
   return st;
 }
 // #39: «Заявка TKT-… отправлена» after «Отправить» repeats the green card — the card is the one place for it
-function sentEcho(text) {
-  const ids = Object.values(S.chat?.drafts || {}).map(st => st.sent?.ticket_id).filter(Boolean);
-  return text.length < 160 && /отправлен/i.test(text) && ids.some(id => text.includes(id));
+function sentEcho(text, id) {
+  return !!id && text.length < 160 && /отправлен/i.test(text) && text.includes(id);
 }
 function markSent(t) {
   const st = S.chat.drafts?.[t.draft_id];
