@@ -25,6 +25,9 @@ button{font:inherit;border:0;border-radius:10px;padding:12px 22px;font-weight:60
 button:hover{background:var(--accent-hi);transform:translateY(-1px);box-shadow:0 4px 24px rgba(0,229,255,.42)}
 button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0;box-shadow:none;transform:none}
 .msg{font-size:14px;margin-top:10px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.chk{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.chk:first-child{border-top:0}
+.chk i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:7px;background:var(--ok)}.chk.bad i{background:var(--bad)}
+.chk small{display:block;color:var(--muted);font-size:13px}.chk.bad small{color:var(--bad)}
 .now{font-size:14px;color:var(--muted)}.now b{color:var(--ink)}a{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -33,6 +36,8 @@ button.ghost{background:none;color:var(--accent);width:auto;padding:6px 0;box-sh
 <h1>Администратор стенда</h1>
 <p class="sub">Выбор действует для всех пользователей стенда со следующего сообщения агенту.
 После перезапуска стенд берёт режим и модель из настроек развёртывания.</p>
+<div class="card"><h2>Состояние</h2><div id="status" class="now">проверяю…</div>
+<button class="ghost" id="recheck" type="button">проверить ещё раз</button></div>
 <div class="card"><h2>Сейчас</h2><div class="now" id="now">…</div></div>
 <form id="f">
 <div class="card"><h2>Режим</h2><div id="modes"></div></div>
@@ -65,6 +70,18 @@ document.getElementById("f").addEventListener("submit", async e => {
   if (r.ok) { now(d); m.className = "msg ok"; m.textContent = "Сохранено."; }
   else { m.className = "msg bad"; m.textContent = d.detail || r.statusText; if (r.status === 401) location.reload(); }
 });
+async function status() {
+  const el = document.getElementById("status"); el.textContent = "проверяю…";
+  try {
+    const r = await fetch("/admin/status"); if (r.status === 401) { location.reload(); return; }
+    const d = await r.json(), bad = d.checks.filter(c => !c.ok).length;
+    el.innerHTML = `<div class="kv" style="margin-bottom:4px">${bad ? `Не работает: ${bad} из ${d.checks.length}` : "Всё работает"}</div>` +
+      d.checks.map(c => `<div class="chk ${c.ok ? "" : "bad"}"><i></i><span><b>${esc(c.name)}</b>
+        <small>${c.ok ? "работает" + (c.detail ? " · " + esc(c.detail) : "") : esc(c.detail || "не работает")}</small></span></div>`).join("");
+  } catch (e) { el.textContent = "Не удалось проверить: " + e.message; }
+}
+document.getElementById("recheck").addEventListener("click", status);
+status();
 document.getElementById("out").addEventListener("click", async () => { await fetch("/admin/logout", { method: "POST" }); location.reload(); });
 load();
 </script></body></html>

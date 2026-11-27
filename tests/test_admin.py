@@ -192,3 +192,28 @@ def test_favicon_is_open(tmp_path, monkeypatch):
             assert "/favicon.ico" in StandAuth.OPEN
     r = TestClient(app).get("/favicon.ico")
     assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_admin_status_names_what_is_broken(tmp_path, monkeypatch):
+    """#27: real checks; a stopped ML mock and a spent model balance are named, not hidden."""
+    monkeypatch.setenv("MOCK_ML_URL", "http://127.0.0.1:9")          # nothing listens there
+    app_module, c = _app(tmp_path, monkeypatch)
+    import mechanic.status as st
+
+    async def fake_model(client, m, key, base):
+        ok = m["provider"] != "anthropic"
+        return st._row(f"Модель {m['title']}", ok, "" if ok else st._model_error(400, "You have reached your usage limits"))
+    monkeypatch.setattr(st, "_model", fake_model)
+    assert c.get("/admin/status").status_code == 401
+    c.post("/admin/login", json={"password": "s3cret"})
+    rows = {r["name"]: r for r in c.get("/admin/status").json()["checks"]}
+    assert rows["ML-сервис"]["ok"] is False and "не отвечает" in rows["ML-сервис"]["detail"]
+    assert rows["База чатов и заявок"]["ok"] is True
+    assert rows["Модель Claude Sonnet 5.5"]["detail"] == "кончился баланс или лимит расходов"
+    assert rows["Модель DeepSeek V4.1 Flash"]["ok"] is True
+
+
+def test_mechanic_page_has_no_mode_line(tmp_path, monkeypatch):
+    """#27: mode and model only on /admin."""
+    _, c = _app(tmp_path, monkeypatch)
+    assert "Режим:" not in c.get("/").text

@@ -72,7 +72,6 @@ main { flex: 1; padding: 12px 12px 28px; }
 .menu a { display: block; padding: 12px 14px; color: var(--ink); text-decoration: none; border-top: 1px solid var(--line); font-weight: 600; }
 .menu a:first-child { border-top: 0; } .menu a small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
 .app { position: relative; }
-.foot .stand { border-top: 1px solid var(--line); padding: 8px 14px calc(env(safe-area-inset-bottom) + 8px); }
 /* #25, vehicle screen: the verdict first, the rest folded */
 .vwhen { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; margin: 0 2px 6px; min-height: 24px; }
 .linkb { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; min-height: 44px; padding: 0 4px; }
@@ -330,12 +329,6 @@ async function api(path, opts = {}) {
   if (!r.ok) { let m; try { m = (await r.json()).detail; } catch { m = r.statusText; } const e = new Error(typeof m === "string" ? m : (m && m.message) || r.status); e.status = r.status; e.detail = m; throw e; }
   return r.json();
 }
-function standLine() {
-  const s = S.stand; if (!s) return "";
-  const mode = s.mode_wired ? s.mode_title : `${s.mode_title} (не подключён — отвечает агент)`;
-  return `<div class="stand">Режим: ${esc(mode)} · модель: ${esc(s.model_title)}</div>`;
-}
-async function loadStand() { try { S.stand = await api("/stand"); } catch { S.stand = null; } }
 // Own mark (not the customer's): a pulse line inside a ring — "listening to the engine".
 const LOGO = `<span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
   stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M6.5 12h2.5l1.5-3.5 2.5 7 1.5-3.5h3"/></svg></span>`;
@@ -442,7 +435,7 @@ async function screenList() {
     <label class="sfield">${SEARCH_ICON}<input id="q" type="search" placeholder="Найти машину" value="${esc(S.q)}"
       autocomplete="off" enterkeyhint="search" aria-label="Найти машину: госномер, гаражный номер или модель"></label>
     <div class="shint">госномер, гаражный номер или модель</div>
-    <div id="res"></div></main>${S.stand ? `<footer class="foot">${standLine()}</footer>` : ""}`;
+    <div id="res"></div></main>`;
   const draw = () => {
     const q = norm(S.q), el = document.getElementById("res");
     if (!q) {
@@ -1127,7 +1120,7 @@ async function route() {
   if (!hsh.startsWith("#/chat/")) window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-loadStand().then(route);
+route();
 </script>
 </body>
 </html>

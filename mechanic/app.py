@@ -452,6 +452,15 @@ def admin_state(request: Request):
             "models": MODELS}
 
 
+@app.get("/admin/status", include_in_schema=False)
+async def admin_status(request: Request):
+    """#27: every part of the stand — working, or what exactly is wrong."""
+    from .stand import MODELS
+    from .status import status
+    _require_admin(request)
+    return {"checks": await status(settings, MODELS, _fleet_status(), _manuals_status())}
+
+
 @app.post("/admin/state", include_in_schema=False)
 def admin_choose(body: AdminChoice, request: Request):
     _require_admin(request)
