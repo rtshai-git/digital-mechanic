@@ -20,7 +20,7 @@
 | Claude Opus 5.5 | 4,00 | 0,20 | 20,00 | Anthropic |
 | Claude Sonnet 5.5 | 2,00 | 0,10 | 10,00 | Anthropic |
 | Claude Haiku 5.5 | 0,10 | 0,01 | 0,50 | Anthropic, запрос ≤ 100 тыс. токенов |
-| Gemini 3.8 Flash | 0,75 | 0,075 | 3,75 | Google, до 31.12.2026; **с 01.01.2027 — 1,50 / 0,15 / 7,50** |
+| Gemini 3.8 Flash | 0,75 | 0,075 | 3,75 | Google, до 31.12.2026; **с 01.01.2027 — 1,50 / 0,15 / 7,50**; на стенде — напрямую (#21): $0,013 на вопрос набора |
 | Gemini 3.1 Pro (preview) | 2,00 | 0,20 | 12,00 | Google, запрос ≤ 200 тыс. токенов |
 | Gemini 3.8 Flash через OpenRouter | 0,825 | 0,0825 | 4,125 | OpenRouter 27.11 (по ней замер С16) |
 | DeepSeek V4 Flash | 0,09 | 0,018 | 0,18 | OpenRouter; открытые веса `deepseek-ai/DeepSeek-V4-Flash` |

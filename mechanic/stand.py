@@ -19,12 +19,22 @@ MODES = {
 # to DeepSeek when the Claude key hit its spend limit).
 OPENROUTER = "https://openrouter.ai/api/v1"
 MODELS = [
+    # access and measured: shown on /admin next to the model (#21) — docs/evaluation.md, agent mode,
+    # 46 questions: reference cited, median time, $ per question
     {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5",
-     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC"},
+     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC", "access": "Anthropic",
+     "measured": "46 вопросов: ссылки 38/38, медиана 6,0 с, $0,033 на вопрос"},
     {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5",
-     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC"},
+     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC", "access": "Anthropic",
+     "measured": "на наборе не мерили; дороже Sonnet в 2 раза"},
+    # #21: Gemini straight from Google through its OpenAI-compatible address — the same adapter
+    # as OpenRouter (tool calls and thought signatures pass unchanged), no extra SDK.
+    {"provider": "gemini", "model": "gemini-3.8-flash", "title": "Gemini 3.8 Flash",
+     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GEMINI_API_KEY_DIGITAL_MECHANIC",
+     "access": "Google напрямую", "measured": "46 вопросов: ссылки 38/38, медиана 25 с, $0,013 на вопрос"},
     {"provider": "openai", "model": "deepseek/deepseek-v4.1-flash-1017", "title": "DeepSeek V4.1 Flash",
-     "base_url": OPENROUTER, "key_env": "OPENROUTER_API_KEY_DIGITAL_MECHANIC"},
+     "base_url": OPENROUTER, "key_env": "OPENROUTER_API_KEY_DIGITAL_MECHANIC", "access": "OpenRouter",
+     "measured": "46 вопросов: ссылки 38/38, медиана 7,4 с, $0,002 на вопрос"},
 ]
 
 

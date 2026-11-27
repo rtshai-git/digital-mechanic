@@ -52,7 +52,7 @@ def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
     page = c.get("/admin")
     assert page.status_code == 200 and "Сохранить" in page.text
     st = c.get("/admin/state").json()
-    assert [m["title"] for m in st["models"]] == ["Claude Sonnet 5.5", "Claude Opus 5.5", "DeepSeek V4.1 Flash"]
+    assert [m["title"] for m in st["models"]] == ["Claude Sonnet 5.5", "Claude Opus 5.5", "Gemini 3.8 Flash", "DeepSeek V4.1 Flash"]
     r = c.post("/admin/state", json={"mode": "pipeline", "model": "claude-opus-5-5"})
     assert r.status_code == 200
     s = c.get("/stand").json()                                  # any viewer, no cookie needed
