@@ -252,3 +252,15 @@ def test_unanswered_skips_a_conditional_clause():
     assert unanswered("В руководствах ЯМЗ-236М2 давления в шинах нет. Смотри документацию на шасси.")
     assert unanswered("Цены на запчасти в руководстве по ремонту ЗМЗ-5234.10 я не вижу, и этой информации у меня нет.")
     assert REFUSAL.search("В руководстве этого нет.")
+
+
+def test_mode_is_not_switched_when_the_model_is_refused(tmp_path, monkeypatch):
+    # m3: mode + an unavailable model → error, and the mode stays as it was
+    import pytest
+    from mechanic.stand import MODELS
+    app_module, _ = _app(tmp_path, monkeypatch)
+    off = next(m["model"] for m in MODELS if m.get("unavailable"))
+    before = app_module.stand().state().mode
+    with pytest.raises(ValueError):
+        app_module.stand().choose(mode="pipeline" if before == "agent" else "agent", model=off)
+    assert app_module.stand().state().mode == before

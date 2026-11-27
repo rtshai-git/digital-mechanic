@@ -85,15 +85,18 @@ class Stand:
 
     def choose(self, mode: str | None = None, model: str | None = None) -> StandState:
         """Admin's choice; raises ValueError for anything outside the lists."""
-        if mode is not None:
-            if mode not in MODES:
-                raise ValueError(f"неизвестный режим: {mode}")
-            self.store.set_setting("mode", mode, "admin")
+        # m3: both are checked before either is saved — a bad model does not leave the mode switched
+        if mode is not None and mode not in MODES:
+            raise ValueError(f"неизвестный режим: {mode}")
+        m = None
         if model is not None:
             m = next((m for m in MODELS if m["model"] == model), None)
             if m is None:
                 raise ValueError(f"модели {model} нет в списке стенда")
             if m.get("unavailable"):
                 raise ValueError(f"{m['title']}: {m['unavailable']}")
+        if mode is not None:
+            self.store.set_setting("mode", mode, "admin")
+        if m is not None:
             self.store.set_setting("llm", f"{m['provider']}:{m['model']}", "admin")
         return self.state()
