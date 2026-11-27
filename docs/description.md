@@ -127,11 +127,10 @@ Claude Opus 5.5 — на выбор в `/admin`. Распознаватель н
 
 **Поставка:** репозиторий — сервис `mechanic/`, Dockerfile, `docker-compose.yml` с
 заглушками заказчика из `mock/`, `.env.example`, 118 тестов, тест-набор и скрипты замера,
-`docs/`, README. **Руководства (PDF) и индекс в репозиторий не входят** — правило
-организаторов о правах; база знаний подключается настройкой: PDF в `data/manuals/`, индекс —
-одной командой.
+`docs/`, README. **Материалы задачи (PDF, данные заглушек) и индекс в репозитории нет** —
+права правообладателей; грузятся по ссылке из env (`MATERIALS_URL`), индекс — одной командой.
 
-**Запуск** (README): `cp .env.example .env` → PDF в `data/manuals/` → `docker compose build` →
+**Запуск** (README): `.env` → `scripts/fetch_materials.py` → `docker compose build` →
 `docker compose run --rm mechanic python -m mechanic.index` (~20–30 мин, один раз) →
 `docker compose up -d`. Рабочие ML и ТОиР — `MOCK_ML_URL`, `MOCK_TOIR_URL`.
 

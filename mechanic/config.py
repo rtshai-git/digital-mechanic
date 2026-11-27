@@ -65,7 +65,7 @@ class Settings:
             object.__setattr__(self, "store_path", self.data_dir / "store" / "mechanic.sqlite")
 
 
-# The customer's mocks ship in the repository (allowed by the organizers 26.11): mock/data.
+# The mocks' data is not in git (organizers' letter 27.11): scripts/fetch_materials.py puts it in mock/data.
 REPO_MOCK_VEHICLES = Path(__file__).resolve().parent.parent / "mock" / "data" / "vehicles.json"
 
 

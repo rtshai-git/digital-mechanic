@@ -10,13 +10,15 @@
 
 ## Запуск с нуля
 
-Нужны Docker с Compose v2, ключ модели и шесть руководств в PDF (раздел
-[«База знаний»](#база-знаний) — в репозиторий они не входят).
+Нужны Docker с Compose v2, ключ модели и материалы задачи: шесть руководств в PDF и данные
+заглушек заказчика. **Материалы задачи не в репозитории** (права правообладателей, письмо
+организаторов 27.11) — они грузятся при развёртывании по ссылке из `MATERIALS_URL`.
 
 ```bash
 git clone https://github.com/rtshai-git/digital-mechanic.git && cd digital-mechanic
-cp .env.example .env                 # LLM_API_KEY, LLM_MODEL; STAND_PASSWORD — см. «Вход»
-mkdir -p data/manuals                # сюда шесть PDF под своими именами
+cp .env.example .env                 # MATERIALS_URL, LLM_API_KEY, LLM_MODEL; STAND_PASSWORD — см. «Вход»
+set -a; . ./.env; set +a
+python3 scripts/fetch_materials.py   # PDF → data/manuals/, vehicles.json и fault_types.json → mock/data/
 docker compose build
 docker compose run --rm mechanic python -m mechanic.index   # индекс, один раз, ~20–30 мин
 docker compose up -d
@@ -27,7 +29,12 @@ curl -s http://127.0.0.1:8000/health  # ml, toir, fleet, manuals, index — "ok"
 администратор — `/admin`. Поднимаются три контейнера: `mechanic` и две заглушки
 заказчика (`ml-stub` на `:8001`, `toir-stub` на `:8002`, только `127.0.0.1`).
 
-**Без Docker** (Python 3.10+, `tesseract-ocr` с русским языком для OCR страниц-картинок):
+Если ссылка открывается только после входа в кабинет — скачайте архив руками и передайте путь:
+`python3 scripts/fetch_materials.py ~/Downloads/материалы.zip` (можно несколько архивов, PDF или
+папку). Скрипт — только стандартная библиотека Python, ставить ничего не нужно.
+
+**Без Docker** (Python 3.10+, `tesseract-ocr` с русским языком для OCR страниц-картинок),
+материалы — тем же `scripts/fetch_materials.py`:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
@@ -62,9 +69,9 @@ python scripts/scenarios.py --mode pipeline   # сценарии С1–С3 с р
 ### Заглушки заказчика
 
 `mock/` — Mock ML и Mock ТОиР из архива заказчика `neurodvs_hackathon_mock_2026-11-16`
-без изменений (выложены в репозиторий с разрешения организаторов 26.11): код, OpenAPI,
-синтетический парк из 50 машин `mock/data/vehicles.json`. Агент читает парк из того же
-файла. Чтобы подключить настоящие сервисы, достаточно `MOCK_ML_URL` и `MOCK_TOIR_URL`.
+без изменений: код и OpenAPI. Их данные — парк из 50 машин `mock/data/vehicles.json` и
+справочник `fault_types.json` — **в репозиторий не входят** (письмо организаторов 27.11):
+их кладёт туда `scripts/fetch_materials.py`. Агент читает парк из того же файла. Чтобы подключить настоящие сервисы, достаточно `MOCK_ML_URL` и `MOCK_TOIR_URL`.
 
 ## База знаний
 

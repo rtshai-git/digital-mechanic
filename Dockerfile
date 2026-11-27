@@ -17,7 +17,7 @@ RUN pip install .
 ENV HF_HOME=/opt/hf EMBED_MODEL=intfloat/multilingual-e5-base
 RUN python -c "from sentence_transformers import SentenceTransformer as S; S('intfloat/multilingual-e5-base')"
 
-# The fleet the mocks serve (mock/data, same file as theirs)
+# The fleet the mocks serve (mock/data, same file as theirs): not in git — run scripts/fetch_materials.py first
 COPY mock/data ./mock/data
 ENV DATA_DIR=/data VEHICLES_PATH=/app/mock/data/vehicles.json
 EXPOSE 8000
