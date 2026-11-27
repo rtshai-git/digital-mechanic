@@ -125,8 +125,9 @@ tesseract. Что видно в `/health`: `manuals.missing` — каких PDF 
 | [docs/defects.md](docs/defects.md) | справочник дефектов двигателя, классы опасности, срочность |
 | [docs/question-types.md](docs/question-types.md) | виды контрольных вопросов и тест-набор |
 | [docs/cost.md](docs/cost.md) | стоимость эксплуатации по моделям и внедрения |
+| [docs/cost-calculator.xlsx](docs/cost-calculator.xlsx) | стоимость одного запроса по шаблону организатора |
 | [docs/components.md](docs/components.md) | наработки и сторонние компоненты с лицензиями |
-| [docs/description.md](docs/description.md) | заготовка описания решения |
+| [docs/description.md](docs/description.md) | описание решения — ответы на вопросы формы сдачи |
 | [docs/video-script.md](docs/video-script.md) | сценарий видео и живой защиты |
 
 Обозначения в документах: **В*n*** — номер вопроса в FAQ организатора трека; **Р-*n*** —
