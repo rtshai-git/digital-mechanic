@@ -149,3 +149,14 @@ def test_can_go_matches_the_card():
     assert can_go(Verdict(**base, branch="normal")) == "Да, можно: проверка в норме."
     assert "Повтори запись" in can_go(Verdict(**base, branch="check_failed"))
     assert not any(c in can_go(hi) for c in ("F0", "S-", "high"))
+
+
+def test_can_go_noise_and_growth():
+    """Owner 27.11: noise and a growing deviation are told, «нельзя» stays «нельзя»."""
+    from mechanic.rules import Verdict, can_go
+    base = dict(vehicle_id="X", session_id="S-1", engine_model="ЯМЗ-536", branch="anomaly")
+    hi = can_go(Verdict(**base, priority="high", signal_quality="warning", trend=[0.6, 0.84]))
+    assert hi.startswith("Нет") and "отклонение растёт (0,60 → 0,84)" in hi and "повтори её на посту" in hi
+    med = can_go(Verdict(**base, priority="medium", signal_quality="warning", trend=[0.5, 0.65]))
+    assert med.startswith("Да") and "не тяни с дефектовкой" in med and "с помехами" in med
+    assert "растёт" not in can_go(Verdict(**base, priority="medium", trend=[0.6, 0.65]))

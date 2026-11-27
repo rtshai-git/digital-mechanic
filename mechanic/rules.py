@@ -279,22 +279,39 @@ def _referral(v: Verdict) -> str:
 
 def can_go(v: Verdict) -> str:
     """#34 №5: «Можно ехать?» answered at once from the verdict, no model — the same decision as
-    the card's plate (in the mechanic's words, no codes)."""
+    the card's plate (in the mechanic's words, no codes). A noisy record and a growing deviation
+    add what to do about them; they never turn «нельзя» into «можно» (owner 27.11)."""
     title = (v.anomaly_title or "").strip().lower()
+    noisy = v.signal_quality == "warning"
+    t = v.trend or []
+    grows = len(t) >= 2 and t[-1] - t[-2] >= 0.1 - 1e-9
+    growth = f"отклонение растёт ({_fmt(t[-2])} → {_fmt(t[-1])})" if grows else ""
     if v.branch == "anomaly":
-        if v.stop_pages:
-            return ("Нет, в рейс не выпускай и двигатель не запускай до устранения: руководство велит "
-                    f"остановить двигатель{f' ({title})' if title else ''}. Поставь машину на дефектовку.")
-        if v.priority == "high":
-            return (f"Нет, в рейс не выпускай: {('похоже на ' + title) if title else 'неисправность'} — "
-                    "высокий приоритет. Сначала дефектовка, потом решение о выпуске.")
+        what = ("похоже на " + title) if title else "неисправность"
+        if v.stop_pages or v.priority == "high":
+            out = ("Нет, в рейс не выпускай и двигатель не запускай до устранения: руководство велит "
+                   f"остановить двигатель{f' ({title})' if title else ''}. Поставь машину на дефектовку."
+                   if v.stop_pages else
+                   f"Нет, в рейс не выпускай: {what} — высокий приоритет. Сначала дефектовка, потом решение о выпуске.")
+            if growth:
+                out += f" И {growth}."
+            if noisy:
+                out += (" Запись была с помехами — повтори её на посту; пока новой проверки нет, "
+                        "решение то же: не выпускать.")
+            return out
         rest = ("до ближайшего ТО — под наблюдением, на ТО — дефектовка узла" if v.priority == "medium"
                 else "узел проверь на следующей проверке")
-        return (f"Да, в рейс можно: {('похоже на ' + title) if title else 'отклонение'} — "
-                f"{'средний' if v.priority == 'medium' else 'низкий'} приоритет, выезду не мешает; {rest}.")
+        out = (f"Да, в рейс можно: {what} — {'средний' if v.priority == 'medium' else 'низкий'} "
+               f"приоритет, выезду не мешает; {rest}.")
+        if growth:
+            out += f" Но {growth} — не тяни с дефектовкой до планового срока."
+        if noisy:
+            out += " Запись была с помехами — повтори её при первой возможности, результат может быть неточным."
+        return out
     if v.branch == "normal":
         return ("Да, можно: проверка в норме." +
-                (" Но повтори проверку раньше обычного срока." if v.recheck_early else ""))
+                (" Но повтори проверку раньше обычного срока." if v.recheck_early else "") +
+                (" Запись была с помехами — повтори её при первой возможности." if noisy else ""))
     if v.branch == "mismatch":
         return ("По этой проверке решения нет: модель назвала неисправность, которой у этого двигателя "
                 "не бывает. Повтори проверку; если посторонний звук останется — на дефектовку.")
