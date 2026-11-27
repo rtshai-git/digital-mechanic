@@ -52,7 +52,7 @@ def test_admin_switches_the_whole_stand(tmp_path, monkeypatch):
     page = c.get("/admin")
     assert page.status_code == 200 and "Сохранить" in page.text
     st = c.get("/admin/state").json()
-    assert [m["title"] for m in st["models"]] == ["Claude Sonnet 5.5", "Claude Opus 5.5"]
+    assert [m["title"] for m in st["models"]] == ["Claude Sonnet 5.5", "Claude Opus 5.5", "DeepSeek V4.1 Flash"]
     r = c.post("/admin/state", json={"mode": "pipeline", "model": "claude-opus-5-5"})
     assert r.status_code == 200
     s = c.get("/stand").json()                                  # any viewer, no cookie needed
@@ -171,3 +171,13 @@ def test_diagnose_button_calls_no_model(tmp_path, monkeypatch):
     assert "Код вызвал инструмент diagnose" in chat.history[-1]["content"]
     assert [m["role"] for m in c.get(f"/chats/{chat_id}").json()["messages"]] == ["command"]
     c.__exit__(None, None, None)
+
+
+def test_model_with_its_own_key_and_address(monkeypatch):
+    """#30: a model on the list is reached with its own key and address, not the deployment's."""
+    from mechanic import app as appmod
+    monkeypatch.setenv("OPENROUTER_API_KEY_DIGITAL_MECHANIC", "or-key")
+    appmod._adapters.clear()
+    a = appmod._adapter("openai", "deepseek/deepseek-v4.1-flash-1017")
+    assert a.client.api_key == "or-key" and str(a.client.base_url).startswith("https://openrouter.ai/api/v1")
+    appmod._adapters.clear()

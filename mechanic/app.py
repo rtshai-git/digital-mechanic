@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -209,9 +210,13 @@ _adapters: dict = {}
 def _adapter(provider: str, model: str):
     """One client per model; a model chosen on /admin shares the deployment's key and address."""
     from .llm import make_adapter
+    from .stand import model_entry
     key = (provider, model)
     if key not in _adapters:
-        _adapters[key] = make_adapter(provider, model, settings.llm_api_key, settings.llm_base_url)
+        m = model_entry(provider, model) or {}
+        api_key = os.environ.get(m.get("key_env", ""), "").strip() or settings.llm_api_key
+        base_url = m.get("base_url", settings.llm_base_url)
+        _adapters[key] = make_adapter(provider, model, api_key, base_url)
     return _adapters[key]
 
 

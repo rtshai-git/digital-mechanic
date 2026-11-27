@@ -14,11 +14,22 @@ MODES = {
     "agent": "агент",
     "pipeline": "pipeline",
 }
-# Only models that passed the test set (R-16); Gemini and DeepSeek join after S16.
+# Only models that passed the test set (R-16). A model with its own `base_url` / `key_env` is
+# reached with them instead of the deployment's LLM_BASE_URL / LLM_API_KEY (#30: the stand moved
+# to DeepSeek when the Claude key hit its spend limit).
+OPENROUTER = "https://openrouter.ai/api/v1"
 MODELS = [
-    {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5"},
-    {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5"},
+    {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5",
+     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC"},
+    {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5",
+     "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC"},
+    {"provider": "openai", "model": "deepseek/deepseek-v4.1-flash-1017", "title": "DeepSeek V4.1 Flash",
+     "base_url": OPENROUTER, "key_env": "OPENROUTER_API_KEY_DIGITAL_MECHANIC"},
 ]
+
+
+def model_entry(provider: str, model: str) -> dict | None:
+    return next((m for m in MODELS if m["provider"] == provider and m["model"] == model), None)
 # Modes stored but not yet answering (none since S11a: pipeline is wired).
 NOT_WIRED: set[str] = set()
 
