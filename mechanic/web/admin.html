@@ -63,8 +63,8 @@ async function load() {
   const d = await r.json(); now(d.state);
   document.getElementById("modes").innerHTML = d.modes.map(m => `<label class="opt"><input type="radio" name="mode" value="${esc(m.id)}" ${m.id === d.state.mode ? "checked" : ""}>
     <span>${esc(m.title)}<small>${m.id === "agent" ? "модель сама выбирает инструменты (Р-13)" : "код по шагам, модель только объясняет (Р-15)"}${m.wired ? "" : " · подключается в С11а, пока только сохраняется"}</small></span></label>`).join("");
-  document.getElementById("models").innerHTML = d.models.map(m => `<label class="opt"><input type="radio" name="model" value="${esc(m.model)}" ${m.model === d.state.model ? "checked" : ""}>
-    <span>${esc(m.title)}<small>${esc(m.access || "")}${m.access ? " · " : ""}${esc(m.model)}</small>${m.measured ? `<small>${esc(m.measured)}</small>` : ""}</span></label>`).join("");
+  document.getElementById("models").innerHTML = d.models.map(m => `<label class="opt"${m.unavailable ? ' style="opacity:.6;cursor:default"' : ""}><input type="radio" name="model" value="${esc(m.model)}" ${m.model === d.state.model ? "checked" : ""} ${m.unavailable ? "disabled" : ""}>
+    <span>${esc(m.title)}<small>${esc(m.access || "")}${m.access ? " · " : ""}${esc(m.model)}</small>${m.measured ? `<small>${esc(m.measured)}</small>` : ""}${m.unavailable ? `<small style="color:var(--bad)">${esc(m.unavailable)}</small>` : ""}</span></label>`).join("");
 }
 document.getElementById("f").addEventListener("submit", async e => {
   e.preventDefault();

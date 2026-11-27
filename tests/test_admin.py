@@ -233,3 +233,12 @@ def test_unanswered_questions_reach_the_admin(tmp_path, monkeypatch):
     c.post("/admin/login", json={"password": "s3cret"})
     items = c.get("/admin/unanswered").json()["items"]
     assert items[0]["question"] == "Какое давление в шинах?" and items[0]["engine_model"] == "ЯМЗ-236М2"
+
+
+def test_a_model_that_fails_the_scenarios_is_listed_not_chosen(tmp_path, monkeypatch):
+    """R-16 (#21): Gemini direct ran out of steps on S1's ticket — shown with its numbers, refused."""
+    _, c = _app(tmp_path, monkeypatch)
+    c.post("/admin/login", json={"password": "s3cret"})
+    g = next(m for m in c.get("/admin/state").json()["models"] if m["model"] == "gemini-3.8-flash")
+    assert g["unavailable"] and g["access"] == "Google напрямую"
+    assert c.post("/admin/state", json={"model": "gemini-3.8-flash"}).status_code == 422
