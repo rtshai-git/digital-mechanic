@@ -200,7 +200,7 @@ class Agent:
             # #37: earlier chats about this vehicle, by code; stored as a button note so a restart
             # rebuilds it into the history of both modes
             from .memory import talks_brief
-            note = talks_brief(talks, v)
+            note = talks_brief(talks, v, sid)
             self.store.add_message(chat.id, "command", note)
             chat.history.append(self.llm.user(note))
             chat.log.append({"t": time.time(), "tool": "recall", "by": "code", "chats": [t["chat_id"] for t in talks]})

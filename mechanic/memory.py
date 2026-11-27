@@ -92,7 +92,7 @@ def _gist(text: str, n: int = 280) -> str:
     return (cut[:end + 1] if end > n // 2 else cut.rstrip() + "…")
 
 
-def talks_brief(talks: list[dict], vehicle) -> str:
+def talks_brief(talks: list[dict], vehicle, session_id: str | None = None) -> str:
     """#37: what was said about this vehicle in earlier chats — by code, no model: when, about which
     check, what the mechanic asked, the head of the last answer, drafts and tickets. A repair takes
     days and another mechanic or shift goes on with it (Q&A 27.11)."""
@@ -104,8 +104,9 @@ def talks_brief(talks: list[dict], vehicle) -> str:
         asked = [m["text"] for m in t["messages"] if m["role"] == "user"]
         answers = [m["text"] for m in t["messages"] if m["role"] == "assistant"]
         s = checks.get(t["session_id"], {})
+        same = " — та же проверка, что открыта сейчас" if t["session_id"] == session_id else " — более ранняя проверка"
         line = (f"— {_when(t['last_at'])}, по проверке {_when(s.get('checked_at', ''))} "
-                f"({_what(s) if s else 'проверка'}): механик спрашивал "
+                f"({_what(s) if s else 'проверка'}{same if session_id else ''}): механик спрашивал "
                 + "; ".join(f"«{q[:150]}»" for q in asked[-4:]) + ".")
         if answers:
             line += f" Последний ответ: «{_gist(answers[-1])}»"

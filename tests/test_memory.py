@@ -47,3 +47,19 @@ def test_no_codes_in_history_lines():
     t = [{"ticket_id": "TKT-0001", "session_id": "S-0008", "anomaly_type": "F01", "urgency": "medium"}]
     text = " ".join(compare(v, h, t))
     assert not re.search(r"\bS-\d|\bF\d|\b(high|medium|low)\b|\bтип", text), text
+
+
+def test_talks_brief_by_code():
+    """#37: earlier chats in a new one — dates, questions, the head of the answer, tickets; and
+    whether it was this very check (DeepSeek took the same check for a new recording)."""
+    from types import SimpleNamespace
+    from mechanic.memory import talks_brief
+    v = SimpleNamespace(sessions=[{"session_id": "S-1", "checked_at": "2026-11-19T10:00:00+03:00", "status": "anomaly",
+                                   "anomaly_title": "Генератор"}])
+    talks = [{"chat_id": "C-1", "session_id": "S-1", "last_at": "2026-11-27T14:33:04+06:00",
+              "messages": [{"role": "user", "text": "Ремень свистит, как проверить?"},
+                           {"role": "assistant", "text": "Нажми на середину ветви ремня.\n\nДальше…"}],
+              "drafts": [{"id": "D-0001", "ticket_id": "TKT-0009", "status": "sent"}]}]
+    b = talks_brief(talks, v, "S-1")
+    assert "27.11 14:33" in b and "«Ремень свистит, как проверить?»" in b and "Нажми на середину ветви ремня." in b
+    assert "та же проверка, что открыта сейчас" in b and "Заявка TKT-0009 отправлена." in b and "S-1" not in b
