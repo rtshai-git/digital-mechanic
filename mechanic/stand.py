@@ -23,7 +23,7 @@ MODELS = [
     # 46 questions: reference cited, median time, $ per question
     {"provider": "anthropic", "model": "claude-sonnet-5-5", "title": "Claude Sonnet 5.5",
      "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC", "access": "Anthropic",
-     "measured": "46 вопросов: ссылки 38/38, медиана 6,0 с, $0,033 на вопрос"},
+     "measured": "55 вопросов: ссылки 47/47, медиана 6,9 с, $0,041 на вопрос"},
     {"provider": "anthropic", "model": "claude-opus-5-5", "title": "Claude Opus 5.5",
      "key_env": "ANTHROPIC_API_KEY_DIGITAL_MECHANIC", "access": "Anthropic",
      "measured": "на наборе не мерили; дороже Sonnet в 2 раза"},
@@ -31,13 +31,13 @@ MODELS = [
     # as OpenRouter (tool calls and thought signatures pass unchanged), no extra SDK.
     {"provider": "gemini", "model": "gemini-3.8-flash", "title": "Gemini 3.8 Flash",
      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GEMINI_API_KEY_DIGITAL_MECHANIC",
-     "access": "Google напрямую", "measured": "46 вопросов: ссылки 38/38, медиана 25 с, $0,013 на вопрос",
+     "access": "Google напрямую", "measured": "46 вопросов, до правок 27.11: ссылки 38/38, медиана 25 с, $0,013 на вопрос",
      # R-16: on the stand only a model that passes the scenarios; Gemini reads pages one by one and
      # ran out of steps on S1's ticket (17 calls, 316 s, 27.11) — listed with its numbers, not chosen
      "unavailable": "не проходит С1: на заявке 17 вызовов за 5 мин и предел шагов — не для показа"},
     {"provider": "openai", "model": "deepseek/deepseek-v4.1-flash-1017", "title": "DeepSeek V4.1 Flash",
      "base_url": OPENROUTER, "key_env": "OPENROUTER_API_KEY_DIGITAL_MECHANIC", "access": "OpenRouter",
-     "measured": "46 вопросов: ссылки 38/38, медиана 7,4 с, $0,002 на вопрос"},
+     "measured": "55 вопросов: ссылки 47/47, медиана 6,6 с, $0,0058 на вопрос"},
 ]
 
 
